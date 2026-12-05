@@ -279,7 +279,7 @@ func (s *Service) confirm(ctx context.Context, pool *pgxpool.Pool, id, userID, k
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return reportJSON{}, err
 	}
-	return scanReport(pool.QueryRow(ctx, `update public.reports set confirmations = confirmations + $3::int,
+	return scanReport(pool.QueryRow(ctx, `update public.reports set confirmations = confirmations + $3::boolean::int,
 		expires_at = case when permanent then expires_at else greatest(expires_at, $2::timestamptz) end
 		where id = $1 returning `+reportCols, id, ext, changed))
 }

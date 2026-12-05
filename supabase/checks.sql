@@ -22,7 +22,10 @@ begin;
 -- exercise RLS on that table directly, so allow it for this transaction only.
 set local storage.allow_delete_query = 'true';
 
-create temp table _checks (seq serial primary key, name text not null, ok boolean not null, detail text);
+-- kind/actor/stmt let the coverage block at the end prove every table, policy command,
+-- RPC, and storage policy has at least one allow and one deny check.
+create temp table _checks (seq serial primary key, name text not null, ok boolean not null, detail text,
+                           kind text not null default 'truth', actor text, stmt text);
 
 -- Switch to an actor: a user uuid, 'anon', or 'service'.
 create function pg_temp.become(actor text) returns void
@@ -79,8 +82,8 @@ returns void language plpgsql as $f$
 declare r record;
 begin
   r := pg_temp.attempt(actor, stmt, keep);
-  insert into _checks (name, ok, detail)
-  values (name, r.err is null and r.n > 0, coalesce(r.err, r.n || ' rows'));
+  insert into _checks (name, ok, detail, kind, actor, stmt)
+  values (name, r.err is null and r.n > 0, coalesce(r.err, r.n || ' rows'), 'allow', actor, stmt);
 end $f$;
 
 -- PASS when stmt is refused: zero rows, or an error whose SQLSTATE is listed.
@@ -90,10 +93,10 @@ returns void language plpgsql as $f$
 declare r record;
 begin
   r := pg_temp.attempt(actor, stmt, false);
-  insert into _checks (name, ok, detail)
+  insert into _checks (name, ok, detail, kind, actor, stmt)
   values (name,
           (r.err is null and r.n = 0) or left(r.err, 5) = any (string_to_array(states, ',')),
-          coalesce(r.err, r.n || ' rows'));
+          coalesce(r.err, r.n || ' rows'), 'deny', actor, stmt);
 end $f$;
 
 -- PASS when a condition observed as the table owner holds.
@@ -262,7 +265,7 @@ begin
     $s$delete from meet_comments where id = 'cccccccc-0000-4000-800d-000000000001'$s$);
   perform pg_temp.allow('meet_comments: author posts a second comment', b,
     format($s$insert into meet_comments (id, meet_id, author_id, body)
-      values ('cccccccc-0000-4000-800d-000000000002', %L, %L, 'Mine')$s$, meet_pub, b));
+      values ('cccccccc-0000-4000-800d-000000000002', %L, %L, 'Mine')$s$, meet_pub, b), true);
   perform pg_temp.allow('meet_comments: author deletes own comment', b,
     $s$delete from meet_comments where id = 'cccccccc-0000-4000-800d-000000000002'$s$);
 
@@ -1694,6 +1697,283 @@ begin
   perform pg_temp.truth('l75 achievements: tenth distinct model awards spots_10',
     exists (select 1 from achievements where user_id = a::uuid and key = 'spots_10'));
 
+  ---------------------------------------------------------------- coverage fill (T)
+  -- One allow and one deny for every table command, RPC, and storage policy the coverage
+  -- block at the end found unexercised. State here: A and B are friends, A blocked C,
+  -- B and C are both in A's public team, B is in A's private team, nobody is suspended.
+  perform pg_temp.allow('car_of_week_picks: service role reads', 'service',
+    $s$select count(*) from car_of_week_picks$s$);
+  perform pg_temp.allow('car_of_week_pool: service role reads', 'service',
+    $s$select 1 from car_of_week_pool$s$);
+  perform pg_temp.allow('car_of_week_runs: service role reads', 'service',
+    $s$select 1 from car_of_week_runs$s$);
+  perform pg_temp.allow('meet_promotions: service role reads', 'service',
+    $s$select 1 from meet_promotions$s$);
+  perform pg_temp.allow('report_votes: service role records a vote', 'service',
+    format($s$insert into report_votes (report_id, user_id, still_there)
+       select id, %L, true from reports where note = 'Check: police'$s$, b));
+  perform pg_temp.deny('report_votes: not readable by users', b,
+    $s$select 1 from report_votes$s$);
+
+  perform pg_temp.deny('profiles: users cannot insert profiles (signup trigger only)', b,
+    format($s$insert into profiles (user_id, handle, display_name) values (%L, 'second_me', 'x')$s$, b));
+  perform pg_temp.deny('profiles: users cannot delete their profile (delete_account only)', b,
+    format($s$delete from profiles where user_id = %L$s$, b));
+
+  perform pg_temp.deny('car_photos: hidden from users the owner blocked', c,
+    format($s$select 1 from car_photos where car_id = %L$s$, car_a));
+  perform pg_temp.allow('cars: owner deletes own car', a,
+    format($s$delete from cars where id = %L$s$, car_a2));
+  perform pg_temp.allow('friendships: either party unfriends', b,
+    format($s$delete from friendships where requester_id = %L and addressee_id = %L$s$, a, b));
+  perform pg_temp.deny('friendships: third party cannot delete', c,
+    format($s$delete from friendships where requester_id = %L and addressee_id = %L$s$, a, b));
+
+  insert into guide_votes (guide_id, user_id) values (g_a, b::uuid);
+  perform pg_temp.allow('guide_votes: voter reads own vote', b,
+    format($s$select 1 from guide_votes where user_id = %L$s$, b));
+  perform pg_temp.deny('guide_votes: others cannot read a vote', a,
+    format($s$select 1 from guide_votes where user_id = %L$s$, b));
+
+  perform pg_temp.deny('listings: non-seller cannot delete', b,
+    format($s$delete from listings where id = %L$s$, lst_a));
+  perform pg_temp.allow('listings: seller deletes own listing', a,
+    format($s$delete from listings where id = %L$s$, lst_a));
+  perform pg_temp.deny('relist_listing: non-seller refused', b,
+    format($s$select relist_listing(%L)$s$, lst_a), 'P0002');
+  perform pg_temp.allow('relist_listing: seller relists', a,
+    format($s$select relist_listing(%L)$s$, lst_a));
+  perform pg_temp.deny('listings: hidden across a block', c,
+    format($s$select 1 from listings where id = %L$s$, lst_a));
+  perform pg_temp.deny('saved_listings: blocked seller''s listing drops out', c,
+    format($s$select 1 from saved_listings() where id = %L$s$, lst_a));
+  insert into listing_saves (listing_id, user_id) values (lst_a::uuid, c::uuid) on conflict do nothing;
+  perform pg_temp.allow('saved_listings: saver lists saved listings', b,
+    format($s$select 1 from saved_listings() where id = %L$s$, lst_a));
+  perform pg_temp.deny('saved_listings: blocked seller''s saved listing drops out', c,
+    format($s$select 1 from saved_listings() where id = %L$s$, lst_a));
+  update listings set hidden_at = now() where id = lst_a::uuid;
+  perform pg_temp.deny('saved_listings: hidden listing drops out', b,
+    format($s$select 1 from saved_listings() where id = %L$s$, lst_a));
+  update listings set hidden_at = null where id = lst_a::uuid;
+
+  -- B's first meet comment on A's public meet is still there.
+  perform pg_temp.allow('meet_comments: readable by those who can see the meet', a,
+    $s$select 1 from meet_comments where id = 'cccccccc-0000-4000-800d-000000000001'$s$);
+  perform pg_temp.deny('meet_comments: hidden from those who cannot see the meet', c,
+    $s$select 1 from meet_comments where id = 'cccccccc-0000-4000-800d-000000000001'$s$);
+  perform pg_temp.deny('meet_comments: anon cannot read', 'anon',
+    $s$select 1 from meet_comments$s$);
+  perform moderation_suspend(b);
+  perform pg_temp.deny('meet_comments: a suspended author''s comments drop out', a,
+    $s$select 1 from meet_comments where id = 'cccccccc-0000-4000-800d-000000000001'$s$);
+  perform moderation_unsuspend(b);
+  insert into meets (id, host_id, title, kind, geom, starts_at, ends_at, visibility) values
+    ('cccccccc-0000-4000-8003-0000000000c1', b::uuid, 'Check: open meet', 'meet',
+     st_setsrid(st_makepoint(-75.06, 39.9), 4326)::geography, now() + interval '1 day', now() + interval '1 day 2 hours', 'public');
+  insert into meet_comments (id, meet_id, author_id, body) values
+    ('cccccccc-0000-4000-800d-000000000003', 'cccccccc-0000-4000-8003-0000000000c1', a::uuid, 'Avery here');
+  perform pg_temp.allow('meet_comments: comment readable on an open meet', b,
+    $s$select 1 from meet_comments where id = 'cccccccc-0000-4000-800d-000000000003'$s$);
+  perform pg_temp.deny('meet_comments: hidden across a block', c,
+    $s$select 1 from meet_comments where id = 'cccccccc-0000-4000-800d-000000000003'$s$);
+
+  perform pg_temp.allow('meet_rsvps: attendee reads the RSVP list', b,
+    format($s$select 1 from meet_rsvps where meet_id = %L$s$, meet_pub));
+  perform pg_temp.deny('meet_rsvps: hidden from those who cannot see the meet', c,
+    format($s$select 1 from meet_rsvps where meet_id = %L$s$, meet_pub));
+  perform pg_temp.allow('meet_rsvps: user changes own RSVP', b,
+    format($s$update meet_rsvps set status = 'maybe' where meet_id = %L and user_id = %L$s$, meet_pub, b));
+  perform pg_temp.deny('meet_rsvps: host cannot cancel someone''s RSVP', a,
+    format($s$delete from meet_rsvps where meet_id = %L and user_id = %L$s$, meet_pub, b));
+  perform pg_temp.allow('meet_rsvps: user withdraws own RSVP', b,
+    format($s$delete from meet_rsvps where meet_id = %L and user_id = %L$s$, meet_pub, b));
+
+  insert into meet_votes (meet_id, voter_id, car_id)
+    values ('cccccccc-0000-4000-8003-000000000004', b::uuid, car_a::uuid) on conflict do nothing;
+  perform pg_temp.allow('meet_votes: votes readable on a visible meet', a,
+    $s$select 1 from meet_votes where meet_id = 'cccccccc-0000-4000-8003-000000000004'$s$);
+  perform pg_temp.deny('meet_votes: hidden from those who cannot see the meet', c,
+    $s$select 1 from meet_votes where meet_id = 'cccccccc-0000-4000-8003-000000000004'$s$);
+  perform pg_temp.allow('meet_votes: voter re-picks', b,
+    format($s$update meet_votes set car_id = %L where meet_id = 'cccccccc-0000-4000-8003-000000000004' and voter_id = %L$s$, car_a, b));
+  perform pg_temp.deny('meet_votes: cannot change another''s pick', a,
+    format($s$update meet_votes set car_id = %L where voter_id = %L$s$, car_a, b));
+  perform pg_temp.deny('meet_votes: cannot delete another''s pick', a,
+    format($s$delete from meet_votes where voter_id = %L$s$, b));
+  perform pg_temp.allow('meet_votes: voter withdraws own pick', b,
+    format($s$delete from meet_votes where voter_id = %L$s$, b));
+
+  insert into post_likes (post_id, user_id) values (post_a::uuid, b::uuid) on conflict do nothing;
+  perform pg_temp.allow('post_likes: liker reads own like', b,
+    format($s$select 1 from post_likes where post_id = %L and user_id = %L$s$, post_a, b));
+  perform pg_temp.deny('post_likes: likes are private to the liker', a,
+    format($s$select 1 from post_likes where user_id = %L$s$, b));
+  perform pg_temp.deny('post_likes: cannot remove another''s like', a,
+    format($s$delete from post_likes where user_id = %L$s$, b));
+  perform pg_temp.allow('post_likes: liker unlikes', b,
+    format($s$delete from post_likes where post_id = %L and user_id = %L$s$, post_a, b));
+
+  perform pg_temp.allow('post_photos: author adds a photo', a,
+    format($s$insert into post_photos (post_id, sort, path) values (%L, 0, %L)$s$, post_a, a || '/p0.jpg'), true);
+  perform pg_temp.deny('post_photos: cannot add a photo to another''s post', b,
+    format($s$insert into post_photos (post_id, sort, path) values (%L, 1, %L)$s$, post_a, b || '/p1.jpg'));
+  perform pg_temp.allow('post_photos: readable with the post', b,
+    format($s$select 1 from post_photos where post_id = %L$s$, post_a));
+  perform pg_temp.deny('post_photos: hidden across a block', c,
+    format($s$select 1 from post_photos where post_id = %L$s$, post_a));
+  perform pg_temp.allow('posts: owner deletes own post', a,
+    format($s$delete from posts where id = %L$s$, post_a));
+
+  insert into follows (follower_id, followee_id) values (b::uuid, a::uuid), (c::uuid, a::uuid) on conflict do nothing;
+  perform pg_temp.allow('following_feed: follower sees the followee''s post', b,
+    format($s$select 1 from following_feed() where id = %L$s$, post_a));
+  perform pg_temp.deny('following_feed: hidden across a block', c,
+    format($s$select 1 from following_feed() where id = %L$s$, post_a));
+  perform pg_temp.deny('following_feed: not callable by anon', 'anon',
+    $s$select 1 from following_feed()$s$);
+
+  perform pg_temp.allow('road_loops: owner lists own loops', a,
+    $s$select 1 from road_loops where id = 'cccccccc-0000-4000-8109-00000000000a'$s$);
+
+  insert into road_ratings (road_id, user_id, surface, scenery, traffic)
+    values ('cccccccc-0000-4000-8007-00000000000a', b::uuid, 4, 3, 5) on conflict do nothing;
+  perform pg_temp.allow('road_ratings: readable by signed-in users', a,
+    $s$select 1 from road_ratings where road_id = 'cccccccc-0000-4000-8007-00000000000a'$s$);
+  perform pg_temp.deny('road_ratings: anon cannot read', 'anon',
+    $s$select 1 from road_ratings$s$);
+  perform pg_temp.allow('road_ratings: rater changes own rating', b,
+    format($s$update road_ratings set surface = 2 where user_id = %L$s$, b));
+  perform pg_temp.deny('road_ratings: cannot change another''s rating', a,
+    format($s$update road_ratings set surface = 1 where user_id = %L$s$, b));
+  perform pg_temp.deny('road_ratings: cannot delete another''s rating', a,
+    format($s$delete from road_ratings where user_id = %L$s$, b));
+  perform pg_temp.allow('road_ratings: rater deletes own rating', b,
+    format($s$delete from road_ratings where user_id = %L$s$, b));
+
+  perform pg_temp.allow('roads: readable by signed-in users (table)', b,
+    $s$select 1 from roads where id = 'cccccccc-0000-4000-8007-00000000000a'$s$);
+  perform pg_temp.deny('roads: hidden across a block', c,
+    $s$select 1 from roads where id = 'cccccccc-0000-4000-8007-00000000000a'$s$);
+  perform pg_temp.deny('roads_in_bbox: hidden across a block', c,
+    $s$select 1 from roads_in_bbox(-74.9, 39.9, -74.7, 40.1) where name = 'Check road'$s$);
+  perform pg_temp.deny('roads_in_bbox: not callable by anon', 'anon',
+    $s$select 1 from roads_in_bbox(-74.9, 39.9, -74.7, 40.1)$s$);
+  perform pg_temp.deny('roads: immutable once shared, even for the author', a,
+    $s$update roads set name = 'Check road 2' where id = 'cccccccc-0000-4000-8007-00000000000a'$s$);
+  perform pg_temp.deny('roads: others cannot delete', b,
+    $s$delete from roads where id = 'cccccccc-0000-4000-8007-00000000000a'$s$);
+  perform pg_temp.allow('roads: author deletes', a,
+    $s$delete from roads where id = 'cccccccc-0000-4000-8007-00000000000a'$s$);
+
+  perform pg_temp.deny('team_members: non-members cannot read the roster', c,
+    format($s$select 1 from team_members where team_id = %L$s$, team_p));
+  perform pg_temp.allow('team_members: owner (manage_roles) sets a role', a,
+    format($s$update team_members set role_id = (select id from team_roles where team_id = %L and name = 'Member')
+      where team_id = %L and user_id = %L$s$, team_p, team_p, b));
+  perform pg_temp.deny('teams: non-owner cannot delete', b,
+    format($s$delete from teams where id = %L$s$, team_o));
+  perform pg_temp.allow('teams: owner deletes', a,
+    format($s$delete from teams where id = %L$s$, team_o));
+
+  perform pg_temp.deny('venue_notes: immutable once posted, even for the author', b,
+    format($s$update venue_notes set entrance = 'flat' where author_id = %L$s$, b));
+  perform pg_temp.deny('venue_notes: others cannot delete', a,
+    format($s$delete from venue_notes where author_id = %L$s$, b));
+  perform pg_temp.allow('venue_notes: author deletes own note', b,
+    format($s$delete from venue_notes where author_id = %L$s$, b));
+  insert into venue_notes (geom, author_id, note)
+    values (st_setsrid(st_makepoint(-75.03, 39.93), 4326)::geography, a::uuid, 'Check: avery note');
+  perform pg_temp.allow('venue_notes_near: lists a friend''s note', b,
+    $s$select 1 from venue_notes_near(-75.03, 39.93, 200) where note = 'Check: avery note'$s$);
+  perform pg_temp.deny('venue_notes_near: hidden across a block', c,
+    $s$select 1 from venue_notes_near(-75.03, 39.93, 200) where note = 'Check: avery note'$s$);
+  perform pg_temp.deny('venue_notes_near: not callable by anon', 'anon',
+    $s$select 1 from venue_notes_near(-75.03, 39.93, 200)$s$);
+  perform pg_temp.deny('hazards_along: not callable by anon', 'anon',
+    $s$select 1 from hazards_along('SRID=4326;LINESTRING(-75.02 39.95, -75.00 39.95)', 100)$s$);
+
+  perform pg_temp.allow('car_of_week: signed-in user reads the pick', a,
+    $s$select 1 from car_of_week()$s$);
+  perform pg_temp.deny('car_of_week: not callable by anon', 'anon',
+    $s$select 1 from car_of_week()$s$);
+  perform pg_temp.allow('car_of_week_current: signed-in user reads the pick', a,
+    $s$select 1 from car_of_week_current()$s$);
+  perform pg_temp.deny('car_of_week_current: not callable by anon', 'anon',
+    $s$select 1 from car_of_week_current()$s$);
+
+  insert into messages (channel_id, author_id, body) values (general_p, a::uuid, 'Check: unread');
+  perform pg_temp.allow('channel_unread: member sees an unread count', b,
+    format($s$select 1 from channel_unread() where channel_id = %L$s$, general_p));
+  perform pg_temp.deny('channel_unread: non-member sees nothing', c,
+    format($s$select 1 from channel_unread() where channel_id = %L$s$, general_p));
+  perform pg_temp.deny('channel_unread: not callable by anon', 'anon',
+    $s$select 1 from channel_unread()$s$);
+
+  perform pg_temp.allow('shares_team: answers for the caller''s own pair', b,
+    format($s$select 1 where shares_team(%L, %L)$s$, b, c));
+  perform pg_temp.deny('shares_team: says nothing about other people''s teams', a,
+    format($s$select 1 where shares_team(%L, %L)$s$, b, c));
+
+  insert into car_photos (car_id, path) values (car_a2::uuid, a || '/integra.jpg');
+  insert into showdown_entries (car_id) values (car_a2::uuid) on conflict do nothing;
+  update showdown_entries set rating = 1200, class = 'street' where car_id in (car_a2::uuid, car_c::uuid);
+  perform pg_temp.allow('showdown_next_pair: serves a pair of other people''s cars', b,
+    format($s$select 1 from showdown_next_pair('street') where %L not in (a, b)$s$, car_b));
+  -- A owns car_a and car_a2; the only other pair is car_b with car_c, whom A blocked.
+  perform pg_temp.deny('showdown_next_pair: never serves a car across a block', a,
+    format($s$select 1 from showdown_next_pair('street') where %L in (a, b)$s$, car_c));
+  perform pg_temp.deny('showdown_next_pair: not callable by anon', 'anon',
+    $s$select 1 from showdown_next_pair('street')$s$);
+
+  perform pg_temp.allow('h3_parent_r4: a res-7 cell maps to a coarser parent', b,
+    $s$select 1 where h3_parent_r4(608819013451759615) <> 608819013451759615$s$);
+  perform pg_temp.deny('h3_parent_r4: not callable by anon', 'anon',
+    $s$select h3_parent_r4(608819013451759615)$s$);
+  perform pg_temp.deny('h3_parent_r4: null in, null out', b,
+    $s$select 1 where h3_parent_r4(null) is not null$s$);
+  perform pg_temp.allow('is_end_user: true for a signed-in user', b,
+    $s$select 1 where is_end_user()$s$);
+  perform pg_temp.deny('is_end_user: false for the service role', 'service',
+    $s$select 1 where is_end_user()$s$);
+  perform pg_temp.allow('report_lifetime: police reports last 45 minutes', 'anon',
+    $s$select 1 where report_lifetime('police') = interval '45 minutes'$s$);
+  perform pg_temp.deny('report_lifetime: speed bumps never expire', 'anon',
+    $s$select 1 where report_lifetime('speed_bump') is not null$s$);
+  perform pg_temp.allow('text_is_clean: ordinary text passes', 'anon',
+    $s$select 1 where text_is_clean('nice run')$s$);
+  perform pg_temp.deny('text_is_clean: a slur fails', 'anon',
+    $s$select 1 where text_is_clean('kys')$s$);
+
+  -- Storage: each policy by name.
+  perform pg_temp.allow('storage waypoints_media_insert_own waypoints_media_not_suspended_insert: owner uploads', b,
+    format($s$insert into storage.objects (bucket_id, name) values ('posts', %L)$s$, b || '/clip.jpg'), true);
+  perform pg_temp.deny('storage waypoints_media_insert_own: not into another user''s folder', b,
+    format($s$insert into storage.objects (bucket_id, name) values ('posts', %L)$s$, a || '/clip.jpg'));
+  perform pg_temp.allow('storage waypoints_media_update_own waypoints_media_not_suspended_update: owner replaces', b,
+    format($s$update storage.objects set metadata = '{"v":2}' where bucket_id = 'posts' and name = %L$s$, b || '/clip.jpg'));
+  perform pg_temp.deny('storage waypoints_media_update_own: not another user''s file', a,
+    format($s$update storage.objects set metadata = '{"v":2}' where bucket_id = 'posts' and name = %L$s$, b || '/clip.jpg'));
+  perform pg_temp.allow('storage waypoints_media_read_public: anon reads public media', 'anon',
+    format($s$select 1 from storage.objects where bucket_id = 'posts' and name = %L$s$, b || '/clip.jpg'));
+  insert into storage.objects (bucket_id, name) values ('messages', b || '/private.jpg');
+  perform pg_temp.deny('storage waypoints_media_read_public: not the messages bucket', 'anon',
+    format($s$select 1 from storage.objects where bucket_id = 'messages' and name = %L$s$, b || '/private.jpg'));
+  perform pg_temp.allow('storage waypoints_media_read_messages: uploader reads own attachment', b,
+    format($s$select 1 from storage.objects where bucket_id = 'messages' and name = %L$s$, b || '/private.jpg'));
+  perform pg_temp.deny('storage waypoints_media_read_messages: unreferenced attachment is private', a,
+    format($s$select 1 from storage.objects where bucket_id = 'messages' and name = %L$s$, b || '/private.jpg'));
+  perform moderation_suspend(b);
+  perform pg_temp.deny('storage waypoints_media_not_suspended_insert: suspended cannot upload', b,
+    format($s$insert into storage.objects (bucket_id, name) values ('posts', %L)$s$, b || '/more.jpg'));
+  perform pg_temp.deny('storage waypoints_media_not_suspended_update: suspended cannot replace', b,
+    format($s$update storage.objects set metadata = '{"v":3}' where bucket_id = 'posts' and name = %L$s$, b || '/clip.jpg'));
+  perform moderation_unsuspend(b);
+  perform pg_temp.deny('storage waypoints_media_delete_own: not another user''s file', a,
+    format($s$delete from storage.objects where bucket_id = 'posts' and name = %L$s$, b || '/clip.jpg'));
+  perform pg_temp.allow('storage waypoints_media_delete_own: owner deletes', b,
+    format($s$delete from storage.objects where bucket_id = 'posts' and name = %L$s$, b || '/clip.jpg'));
+
   ---------------------------------------------------------------- cascade
   delete from storage.objects where name like a || '/%';
   delete from auth.users where id = a::uuid;
@@ -1716,6 +1996,89 @@ begin
     and not exists (select 1 from cars where owner_id = c::uuid));
 end
 $do$;
+
+---------------------------------------------------------------- coverage (meta)
+-- Structural rules, then: every RLS table has an allow and a deny check per policy
+-- command, every RPC (client-executable, not a policy helper, not a trigger) is called by
+-- an allow and a deny check, and every storage policy is named by both. A new table,
+-- policy, or RPC without checks fails here.
+create function pg_temp.verb(stmt text) returns text language sql immutable as $f$
+  select case lower(substring(stmt from '^\s*(\w+)'))
+    when 'with' then 'SELECT' when 'select' then 'SELECT'
+    else upper(substring(stmt from '^\s*(\w+)')) end
+$f$;
+
+-- Structural rules print their offenders in the detail column.
+select pg_temp.truth('meta: every RLS table has a policy (or is service-only by design)', count(*) = 0)
+from pg_class c
+where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and c.relrowsecurity
+  and not exists (select 1 from pg_policy p where p.polrelid = c.oid)
+  -- Written and read only by the gateway (service role) or security definer RPCs.
+  and c.relname not in ('convoys', 'user_presence_cell', 'report_votes', 'meet_promotions',
+                        'car_of_week_pool', 'car_of_week_picks', 'car_of_week_runs');
+update _checks set detail = (
+  select string_agg(c.relname, ', ') from pg_class c
+  where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and c.relrowsecurity
+    and not exists (select 1 from pg_policy p where p.polrelid = c.oid)
+    and c.relname not in ('convoys', 'user_presence_cell', 'report_votes', 'meet_promotions',
+                          'car_of_week_pool', 'car_of_week_picks', 'car_of_week_runs'))
+where name = 'meta: every RLS table has a policy (or is service-only by design)';
+
+select pg_temp.truth('meta: every security definer function pins search_path', count(*) = 0)
+from pg_proc p
+where p.pronamespace = 'public'::regnamespace and p.prosecdef
+  and not exists (select 1 from unnest(p.proconfig) cfg where cfg like 'search_path=%');
+update _checks set detail = (
+  select string_agg(p.oid::regprocedure::text, ', ') from pg_proc p
+  where p.pronamespace = 'public'::regnamespace and p.prosecdef
+    and not exists (select 1 from unnest(p.proconfig) cfg where cfg like 'search_path=%'))
+where name = 'meta: every security definer function pins search_path';
+
+select pg_temp.truth('meta: no TRUNCATE, REFERENCES, or TRIGGER for client roles', count(*) = 0)
+from information_schema.table_privileges
+where table_schema = 'public' and grantee in ('anon', 'authenticated')
+  and privilege_type in ('TRUNCATE', 'REFERENCES', 'TRIGGER');
+
+-- A policy for a command its role holds no privilege for never applies: dead or a bug.
+select pg_temp.truth('meta: no policy for a command its role cannot run', count(*) = 0)
+from pg_policies p, unnest(p.roles) r
+where p.schemaname = 'public' and r in ('anon', 'authenticated') and p.cmd <> 'ALL'
+  and not has_any_column_privilege(r, format('public.%I', p.tablename)::regclass, p.cmd)
+  and not (p.cmd = 'DELETE' and has_table_privilege(r, format('public.%I', p.tablename)::regclass, 'DELETE'));
+
+-- A deny check per command is waived only where that command's policy is `using (true)`
+-- (an open read): there is nothing to deny. The table-level deny still applies.
+with need as (
+  select distinct p.tablename as t, case when p.cmd = 'ALL' then null else p.cmd end as cmd,
+         p.cmd <> 'ALL' and bool_or(p.qual = 'true') over (partition by p.tablename, p.cmd) as open
+  from pg_policies p where p.schemaname = 'public'
+  union
+  select c.relname, null, false from pg_class c
+  where c.relnamespace = 'public'::regnamespace and c.relkind = 'r'
+)
+select pg_temp.truth(format('coverage: %s %s has allow and deny checks', n.t, coalesce(n.cmd, 'ANY')),
+  exists (select 1 from _checks k where k.kind = 'allow' and k.stmt ~ ('\m' || n.t || '\M')
+            and (n.cmd is null or pg_temp.verb(k.stmt) = n.cmd))
+  and (n.open or exists (select 1 from _checks k where k.kind = 'deny' and k.stmt ~ ('\m' || n.t || '\M')
+            and (n.cmd is null or pg_temp.verb(k.stmt) = n.cmd))))
+from need n order by n.t, n.cmd nulls first;
+
+select pg_temp.truth(format('coverage: rpc %s has allow and deny checks', f.proname),
+  exists (select 1 from _checks k where k.kind = 'allow' and k.stmt ~ ('\m' || f.proname || '\s*\('))
+  and exists (select 1 from _checks k where k.kind = 'deny' and k.stmt ~ ('\m' || f.proname || '\s*\(')))
+from (select distinct p.proname from pg_proc p
+      where p.pronamespace = 'public'::regnamespace and p.prorettype <> 'trigger'::regtype
+        and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
+        and (has_function_privilege('anon', p.oid, 'execute')
+             or has_function_privilege('authenticated', p.oid, 'execute'))
+        and not exists (select 1 from pg_policies q
+                        where q.qual ~ ('\m' || p.proname || '\(') or q.with_check ~ ('\m' || p.proname || '\('))
+     ) f order by f.proname;
+
+select pg_temp.truth(format('coverage: storage policy %s has allow and deny checks', p.policyname),
+  exists (select 1 from _checks k where k.kind = 'allow' and k.name ~ ('\m' || p.policyname || '\M'))
+  and exists (select 1 from _checks k where k.kind = 'deny' and k.name ~ ('\m' || p.policyname || '\M')))
+from pg_policies p where p.schemaname = 'storage' order by p.policyname;
 
 select rpad(name, 72, '.') || ' ' || case when ok then 'PASS' else 'FAIL  (' || coalesce(detail, 'condition false') || ')' end
 from _checks order by seq;

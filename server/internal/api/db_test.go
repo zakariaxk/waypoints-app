@@ -27,8 +27,10 @@ func dbApp(t *testing.T) (*app.App, func(name string) string) {
 		t.Fatal(err)
 	}
 	user := func(name string) string {
-		id := newUser()
-		if _, err := pool.Exec(ctx, `delete from auth.users where id = $1`, id); err != nil {
+		// A random id: the signup trigger derives the default handle from the
+		// id's first 12 hex digits, which newUser's sequential ids all share.
+		var id string
+		if err := pool.QueryRow(ctx, `select gen_random_uuid()::text`).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := pool.Exec(ctx, `insert into auth.users (id, raw_user_meta_data)
