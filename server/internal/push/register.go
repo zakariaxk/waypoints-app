@@ -20,13 +20,14 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"math"
 	"net/http"
 	"os"
 	"sync"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"waypoints/server/internal/app"
 	"waypoints/server/internal/geo"
@@ -108,14 +109,16 @@ func Register(a *app.App) {
 		sent:   a.Metrics.Counter("push_sent_total", "APNs notifications accepted.", nil),
 		failed: a.Metrics.Counter("push_failed_total", "APNs notifications rejected or not sent.", nil),
 	}
-	if a.Config.APNsKeyPath != "" {
-		if k, err := loadKey(a.Config.APNsKeyPath); err == nil {
-			s.key = k
-		} else {
+	c := a.Config
+	switch {
+	case c.APNsKeyPath == "" || c.APNsKeyID == "" || c.APNsTeamID == "" || c.APNsTopic == "":
+		s.log.Warn("apns not configured (APNS_KEY_PATH, APNS_KEY_ID, APNS_TEAM_ID, APNS_TOPIC); notifications are recorded only")
+	default:
+		k, err := loadKey(c.APNsKeyPath)
+		if err != nil {
 			s.log.Warn("apns key unusable; notifications are recorded only", "err", err)
 		}
-	} else {
-		s.log.Warn("apns not configured; notifications are recorded only")
+		s.key = k
 	}
 	a.Mux.HandleFunc("POST /internal/notify", s.handleNotify)
 	app.Provide(a, s)
@@ -162,13 +165,16 @@ func (s *Service) providerToken() (string, error) {
 // A recipient who muted the actor, or the thread, channel or team behind n.URL, gets no push
 // (SAFE-12, public.is_muted).
 func (s *Service) Send(ctx context.Context, userIDs []string, n Note) {
+	if len(userIDs) == 0 {
+		return
+	}
 	pool := s.store.Pool()
-	if pool == nil || len(userIDs) == 0 {
+	if pool == nil {
 		s.log.Info("push (no database)", "kind", n.Kind, "users", len(userIDs), "title", n.Title)
 		return
 	}
 	if !n.Recorded {
-		userIDs = s.record(ctx, userIDs, n)
+		userIDs = s.record(ctx, pool, userIDs, n)
 		if len(userIDs) == 0 {
 			return
 		}
@@ -194,42 +200,47 @@ func (s *Service) Send(ctx context.Context, userIDs []string, n Note) {
 		}
 	}
 	rows.Close()
-	if err := rows.Err(); err != nil { s.log.Warn("rows iteration", "err", err) }
+	if err := rows.Err(); err != nil {
+		s.log.Warn("rows iteration", "err", err)
+	}
 	for _, d := range devs {
 		s.deliver(ctx, d.token, d.env, n)
 	}
 }
 
 // record writes one notifications row per recipient and returns the recipients it wrote,
-// dropping the actor, blocked pairs, and repeats of the same event. If the table is missing
-// it returns everyone so pushes still go out.
-func (s *Service) record(ctx context.Context, userIDs []string, n Note) []string {
-	pool := s.store.Pool()
+// dropping the actor, blocked pairs, and repeats of the same event. On a database error it
+// returns nobody: pushing anyway would reach blocked users and repeat deduped events.
+func (s *Service) record(ctx context.Context, pool *pgxpool.Pool, userIDs []string, n Note) []string {
 	rows, err := pool.Query(ctx, `select u::text from unnest($1::uuid[]) u
 		where public.record_notification(u, $2, nullif($3, '')::uuid, nullif($4, ''), $5, nullif($6, ''), nullif($7, ''))`,
 		userIDs, activityKind(n.Kind), n.ActorID, n.URL, n.Title, n.Body, n.Dedupe)
 	if err != nil {
 		s.log.Warn("activity insert", "err", err)
-		return userIDs
+		return nil
 	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var id string
-		if rows.Scan(&id) == nil {
-			out = append(out, id)
-		}
-	}
-	if rows.Err() != nil {
-		s.log.Warn("activity insert", "err", rows.Err())
-		return userIDs
+	out, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		s.log.Warn("activity insert", "err", err)
+		return nil
 	}
 	return out
+}
+
+// payload is the APNs request body: the alert plus the deep link and kind the app routes on.
+func payload(n Note) []byte {
+	b, _ := json.Marshal(map[string]any{
+		"aps":  map[string]any{"alert": map[string]string{"title": n.Title, "body": n.Body}, "sound": "default"},
+		"url":  n.URL,
+		"kind": n.Kind,
+	})
+	return b
 }
 
 func (s *Service) deliver(ctx context.Context, token, env string, n Note) {
 	jwtTok, err := s.providerToken()
 	if err != nil {
+		s.log.Warn("apns provider token", "err", err)
 		s.failed.Inc()
 		return
 	}
@@ -237,12 +248,7 @@ func (s *Service) deliver(ctx context.Context, token, env string, n Note) {
 	if env == "sandbox" {
 		host = "https://api.sandbox.push.apple.com"
 	}
-	payload, _ := json.Marshal(map[string]any{
-		"aps":  map[string]any{"alert": map[string]string{"title": n.Title, "body": n.Body}, "sound": "default"},
-		"url":  n.URL,
-		"kind": n.Kind,
-	})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, host+"/3/device/"+token, bytes.NewReader(payload))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, host+"/3/device/"+token, bytes.NewReader(payload(n)))
 	if err != nil { // a stored token that does not form a URL
 		s.failed.Inc()
 		return
@@ -252,6 +258,7 @@ func (s *Service) deliver(ctx context.Context, token, env string, n Note) {
 	req.Header.Set("apns-push-type", "alert")
 	resp, err := s.client.Do(req)
 	if err != nil {
+		s.log.Warn("apns send", "err", err)
 		s.failed.Inc()
 		return
 	}
@@ -265,6 +272,7 @@ func (s *Service) deliver(ctx context.Context, token, env string, n Note) {
 		return
 	}
 	s.failed.Inc()
+	s.log.Warn("apns rejected", "status", resp.StatusCode, "reason", body.Reason)
 	// Dead tokens only: Unregistered (410) or BadDeviceToken (400). Other 400s —
 	// BadTopic, MessageTooLarge, PayloadEmpty — are our bug, not the device's, and
 	// deleting the token on them would wipe a valid registration.
@@ -292,6 +300,7 @@ func (s *Service) MeetNearby(ctx context.Context, hostID, meetID, title string, 
 		  and not exists (select 1 from public.blocks b where (b.blocker_id = p.user_id and b.blocked_id = $1)
 		                                              or (b.blocker_id = $1 and b.blocked_id = p.user_id))`, hostID)
 	if err != nil {
+		s.log.Warn("meets nearby query", "err", err)
 		return
 	}
 	var ids []string
@@ -303,30 +312,32 @@ func (s *Service) MeetNearby(ctx context.Context, hostID, meetID, title string, 
 			continue
 		}
 		clat, clng := geo.Centre(uint64(cell))
-		if geo.DistanceM(clat, clng, latE7, lngE7) <= math.Max(1, float64(km))*1000 {
+		if geo.DistanceM(clat, clng, latE7, lngE7) <= float64(km)*1000 {
 			ids = append(ids, id)
 		}
 	}
 	rows.Close()
-	if err := rows.Err(); err != nil { s.log.Warn("rows iteration", "err", err) }
-	ids = s.underDailyCap(ctx, ids)
+	if err := rows.Err(); err != nil {
+		s.log.Warn("rows iteration", "err", err)
+	}
+	ids = s.underDailyCap(ctx, pool, ids)
 	s.Send(ctx, ids, Note{Kind: MeetsNearby, Title: "Meet nearby", Body: title, URL: "waypoints://meet/" + meetID,
 		ActorID: hostID, Dedupe: "meet_nearby:" + meetID})
 }
 
 // underDailyCap drops users who already had meetsNearbyPerDay meets-nearby alerts in the
 // last 24 hours (NTF-7). The notifications table is the count, since Send records first.
-func (s *Service) underDailyCap(ctx context.Context, ids []string) []string {
-	pool := s.store.Pool()
-	if pool == nil || len(ids) == 0 {
-		return ids
+// A failed count sends nothing rather than risk exceeding the cap.
+func (s *Service) underDailyCap(ctx context.Context, pool *pgxpool.Pool, ids []string) []string {
+	if len(ids) == 0 {
+		return nil
 	}
 	rows, err := pool.Query(ctx, `select user_id::text from public.notifications
 		where user_id = any($1::uuid[]) and kind = 'meet_nearby' and created_at > now() - interval '24 hours'
 		group by user_id having count(*) >= $2`, ids, meetsNearbyPerDay)
 	if err != nil {
 		s.log.Warn("meets nearby cap", "err", err)
-		return ids
+		return nil
 	}
 	capped := map[string]bool{}
 	for rows.Next() {
@@ -336,7 +347,9 @@ func (s *Service) underDailyCap(ctx context.Context, ids []string) []string {
 		}
 	}
 	rows.Close()
-	if err := rows.Err(); err != nil { s.log.Warn("rows iteration", "err", err) }
+	if err := rows.Err(); err != nil {
+		s.log.Warn("rows iteration", "err", err)
+	}
 	out := ids[:0:0]
 	for _, id := range ids {
 		if !capped[id] {
@@ -354,6 +367,7 @@ func (s *Service) MeetChanged(ctx context.Context, meetID, title, body string) {
 	}
 	rows, err := pool.Query(ctx, `select user_id::text from public.meet_rsvps where meet_id = $1`, meetID)
 	if err != nil {
+		s.log.Warn("meet rsvps query", "err", err)
 		return
 	}
 	var ids []string
@@ -364,7 +378,9 @@ func (s *Service) MeetChanged(ctx context.Context, meetID, title, body string) {
 		}
 	}
 	rows.Close()
-	if err := rows.Err(); err != nil { s.log.Warn("rows iteration", "err", err) }
+	if err := rows.Err(); err != nil {
+		s.log.Warn("rows iteration", "err", err)
+	}
 	s.Send(ctx, ids, Note{Kind: MeetReminders, Title: title, Body: body, URL: "waypoints://meet/" + meetID})
 }
 
@@ -399,17 +415,8 @@ func (s *Service) handleNotify(w http.ResponseWriter, r *http.Request) {
 			name = p.DisplayName
 		}
 	}
-	var n Note
-	switch b.Kind {
-	case "dm":
-		n = Note{Kind: Messages, Title: name, Body: b.Preview, URL: "waypoints://thread/" + b.RefID}
-	case "mention":
-		n = Note{Kind: Mentions, Title: name + " mentioned you", Body: b.Preview, URL: "waypoints://channel/" + b.RefID}
-	case "friend_request":
-		n = Note{Kind: FriendRequests, Title: "Friend request", Body: name + " wants to be friends.", URL: "waypoints://profile/" + b.ActorID}
-	case "convoy_invite":
-		n = Note{Kind: ConvoyInvites, Title: "Convoy invite", Body: name + " invited you to a convoy.", URL: "waypoints://convoy/" + b.RefID}
-	default:
+	n, ok := noteFor(b, name)
+	if !ok {
 		http.Error(w, "kind", http.StatusBadRequest)
 		return
 	}
@@ -417,4 +424,19 @@ func (s *Service) handleNotify(w http.ResponseWriter, r *http.Request) {
 	n.Recorded = true // the trigger wrote the activity rows (migration W7-2)
 	go s.Send(context.WithoutCancel(r.Context()), ids, n)
 	w.WriteHeader(http.StatusAccepted)
+}
+
+// noteFor is the notification for a trigger event; name is the actor's display name.
+func noteFor(b notifyBody, name string) (Note, bool) {
+	switch b.Kind {
+	case "dm":
+		return Note{Kind: Messages, Title: name, Body: b.Preview, URL: "waypoints://thread/" + b.RefID}, true
+	case "mention":
+		return Note{Kind: Mentions, Title: name + " mentioned you", Body: b.Preview, URL: "waypoints://channel/" + b.RefID}, true
+	case "friend_request":
+		return Note{Kind: FriendRequests, Title: "Friend request", Body: name + " wants to be friends.", URL: "waypoints://profile/" + b.ActorID}, true
+	case "convoy_invite":
+		return Note{Kind: ConvoyInvites, Title: "Convoy invite", Body: name + " invited you to a convoy.", URL: "waypoints://convoy/" + b.RefID}, true
+	}
+	return Note{}, false
 }

@@ -44,7 +44,7 @@ func Register(a *app.App) {
 		ws:    app.MustLookup[*ws.Server](a),
 		log:   a.Log,
 	}
-	s.push, _ = app.Lookup[*push.Service](a)
+	s.push = app.MustLookup[*push.Service](a)
 	s.apple = loadAppleRevoker(a)
 	s.registerApple(a)
 	a.Mux.HandleFunc("POST /v1/reports", Authed(s.auth, s.postReport))
@@ -113,6 +113,13 @@ func Decode(r *http.Request, v any) error {
 		return errors.New("trailing data")
 	}
 	return nil
+}
+
+// ValidCoord reports whether lat and lng are degrees on the globe. It checks the
+// floats before any wire conversion: an out-of-range value would overflow
+// int32 in geo.E7 and could wrap back into range.
+func ValidCoord(lat, lng float64) bool {
+	return lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180
 }
 
 // Pool returns the pool or writes 503.
@@ -196,7 +203,7 @@ func (s *Service) postReport(w http.ResponseWriter, r *http.Request, c auth.Clai
 		Error(w, http.StatusBadRequest, "kind")
 		return
 	}
-	if !geo.Valid(geo.E7(body.Lat), geo.E7(body.Lng)) {
+	if !ValidCoord(body.Lat, body.Lng) {
 		Error(w, http.StatusBadRequest, "location")
 		return
 	}
@@ -285,6 +292,11 @@ func (s *Service) voteReport(w http.ResponseWriter, r *http.Request, c auth.Clai
 		Error(w, http.StatusBadRequest, "bad body")
 		return
 	}
+	id := r.PathValue("id")
+	if !auth.IsUUID(id) {
+		Error(w, http.StatusNotFound, "not found")
+		return
+	}
 	if !reportVoteLimit.Allow(c.UserID) {
 		Error(w, http.StatusTooManyRequests, "rate limited")
 		return
@@ -294,10 +306,15 @@ func (s *Service) voteReport(w http.ResponseWriter, r *http.Request, c auth.Clai
 		return
 	}
 	ctx := r.Context()
-	id := r.PathValue("id")
-	rep, err := scanReport(pool.QueryRow(ctx, `select `+reportCols+` from public.reports where id = $1`, id))
-	if err != nil {
+	// Only a live report takes votes: a "still there" on an expired one must not revive it.
+	rep, err := scanReport(pool.QueryRow(ctx, `select `+reportCols+` from public.reports
+		where id = $1 and (permanent or expires_at > now())`, id))
+	if errors.Is(err, pgx.ErrNoRows) {
 		Error(w, http.StatusNotFound, "not found")
+		return
+	}
+	if err != nil {
+		Error(w, http.StatusInternalServerError, "could not vote")
 		return
 	}
 	if body.StillThere {
@@ -321,12 +338,13 @@ func (s *Service) voteReport(w http.ResponseWriter, r *http.Request, c auth.Clai
 	if err := pool.QueryRow(ctx, `select count(*) from public.report_votes v where v.report_id = $1 and not v.still_there
 		and v.created_at > coalesce((select max(created_at) from public.report_votes where report_id = $1 and still_there),
 		                            '-infinity'::timestamptz)`, id).Scan(&gone); err != nil {
-		// A failed count reads as zero; keep the report rather than guessing it gone.
-		gone = 0
+		// The vote is saved; keep the report rather than guess it gone.
 		s.log.Warn("gone vote count", "err", err)
 	}
 	if gone >= 2 {
-		if _, err := pool.Exec(ctx, `delete from public.reports where id = $1`, id); err == nil {
+		if _, err := pool.Exec(ctx, `delete from public.reports where id = $1`, id); err != nil {
+			s.log.Warn("gone report delete", "err", err)
+		} else {
 			s.publishReport(rep, wire.MapEvent_REMOVE)
 		}
 	}
@@ -335,6 +353,11 @@ func (s *Service) voteReport(w http.ResponseWriter, r *http.Request, c auth.Clai
 
 // undoReport removes the author's own report within 5 minutes of posting (M5 "Undo").
 func (s *Service) undoReport(w http.ResponseWriter, r *http.Request, c auth.Claims) {
+	id := r.PathValue("id")
+	if !auth.IsUUID(id) {
+		Error(w, http.StatusNotFound, "not found")
+		return
+	}
 	if !reportVoteLimit.Allow(c.UserID) {
 		Error(w, http.StatusTooManyRequests, "rate limited")
 		return
@@ -345,9 +368,13 @@ func (s *Service) undoReport(w http.ResponseWriter, r *http.Request, c auth.Clai
 	}
 	rep, err := scanReport(pool.QueryRow(r.Context(), `delete from public.reports
 		where id = $1 and author_id = $2 and created_at > now() - interval '5 minutes' returning `+reportCols,
-		r.PathValue("id"), c.UserID))
-	if err != nil {
+		id, c.UserID))
+	if errors.Is(err, pgx.ErrNoRows) {
 		Error(w, http.StatusNotFound, "not found")
+		return
+	}
+	if err != nil {
+		Error(w, http.StatusInternalServerError, "could not undo")
 		return
 	}
 	s.publishReport(rep, wire.MapEvent_REMOVE)

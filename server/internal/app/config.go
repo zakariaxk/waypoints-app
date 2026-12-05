@@ -25,10 +25,9 @@ type Config struct {
 	LogFormat       string        // WAYPOINTS_LOG_FORMAT: text or json
 	ShutdownTimeout time.Duration // WAYPOINTS_SHUTDOWN_TIMEOUT
 
-	SupabaseURL            string // SUPABASE_URL
-	SupabaseServiceRoleKey string // SUPABASE_SERVICE_ROLE_KEY
-	DatabaseURL            string // DATABASE_URL
-	NATSURL                string // NATS_URL; empty means single-node mode
+	SupabaseURL string // SUPABASE_URL
+	DatabaseURL string // DATABASE_URL
+	NATSURL     string // NATS_URL; empty means single-node mode
 
 	LiveKitURL       string // LIVEKIT_URL
 	LiveKitAPIKey    string // LIVEKIT_API_KEY
@@ -38,7 +37,6 @@ type Config struct {
 	APNsTeamID  string // APNS_TEAM_ID
 	APNsKeyPath string // APNS_KEY_PATH
 	APNsTopic   string // APNS_TOPIC
-	APNsEnv     string // APNS_ENV: sandbox or production
 
 	InternalSecret string // WAYPOINTS_INTERNAL_SECRET, shared with the pg_net trigger
 	BenchSecret    string // WAYPOINTS_BENCH_SECRET, HS256 key accepted only with -bench
@@ -76,10 +74,9 @@ func LoadConfig() (Config, error) {
 		MetricsAddr: Env("WAYPOINTS_METRICS_ADDR", "127.0.0.1:9090"),
 		Node:        Env("WAYPOINTS_NODE", host),
 
-		SupabaseURL:            Env("SUPABASE_URL", ""),
-		SupabaseServiceRoleKey: Env("SUPABASE_SERVICE_ROLE_KEY", ""),
-		DatabaseURL:            Env("DATABASE_URL", ""),
-		NATSURL:                Env("NATS_URL", ""),
+		SupabaseURL: Env("SUPABASE_URL", ""),
+		DatabaseURL: Env("DATABASE_URL", ""),
+		NATSURL:     Env("NATS_URL", ""),
 
 		LiveKitURL:       Env("LIVEKIT_URL", ""),
 		LiveKitAPIKey:    Env("LIVEKIT_API_KEY", ""),
@@ -89,7 +86,6 @@ func LoadConfig() (Config, error) {
 		APNsTeamID:  Env("APNS_TEAM_ID", ""),
 		APNsKeyPath: Env("APNS_KEY_PATH", ""),
 		APNsTopic:   Env("APNS_TOPIC", ""),
-		APNsEnv:     Env("APNS_ENV", "sandbox"),
 
 		InternalSecret: Env("WAYPOINTS_INTERNAL_SECRET", ""),
 		BenchSecret:    Env("WAYPOINTS_BENCH_SECRET", ""),
@@ -99,6 +95,8 @@ func LoadConfig() (Config, error) {
 	var err error
 	if c.MaxConns, err = EnvInt("WAYPOINTS_MAX_CONNS", 65536); err != nil {
 		errs = append(errs, err)
+	} else if c.MaxConns < 0 {
+		errs = append(errs, fmt.Errorf("WAYPOINTS_MAX_CONNS=%d: want 0 (no cap) or more", c.MaxConns))
 	}
 	switch c.Env {
 	case "dev", "bench", "prod":
@@ -147,11 +145,8 @@ func LoadConfig() (Config, error) {
 	}
 	if c.ShutdownTimeout, err = EnvDuration("WAYPOINTS_SHUTDOWN_TIMEOUT", 5*time.Second); err != nil {
 		errs = append(errs, err)
-	}
-	switch c.APNsEnv {
-	case "sandbox", "production":
-	default:
-		errs = append(errs, fmt.Errorf("APNS_ENV=%q: want sandbox or production", c.APNsEnv))
+	} else if c.ShutdownTimeout <= 0 {
+		errs = append(errs, fmt.Errorf("WAYPOINTS_SHUTDOWN_TIMEOUT=%v: want a positive duration", c.ShutdownTimeout))
 	}
 	return c, errors.Join(errs...)
 }

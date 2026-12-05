@@ -2,7 +2,9 @@ package store
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
+	"slices"
 )
 
 // Dev endpoints seed the in-memory backend. They answer 404 unless the store
@@ -59,7 +61,7 @@ func (s *Store) mountDev(mux *http.ServeMux, devEnv bool) {
 	}))
 	mux.HandleFunc("POST /dev/team", guard(func(w http.ResponseWriter, r *http.Request, decode func(any) error) error {
 		var b struct{ Members []string }
-		if err := decode(&b); err != nil || len(b.Members) < 2 {
+		if err := decode(&b); err != nil || len(b.Members) < 2 || slices.Contains(b.Members, "") {
 			return errBadBody
 		}
 		s.mem.addTeam(b.Members)
@@ -68,7 +70,7 @@ func (s *Store) mountDev(mux *http.ServeMux, devEnv bool) {
 	}))
 	mux.HandleFunc("POST /dev/block", guard(func(w http.ResponseWriter, r *http.Request, decode func(any) error) error {
 		var b struct{ Blocker, Blocked string }
-		if err := decode(&b); err != nil || b.Blocker == "" || b.Blocked == "" {
+		if err := decode(&b); err != nil || b.Blocker == "" || b.Blocked == "" || b.Blocker == b.Blocked {
 			return errBadBody
 		}
 		s.mem.addBlock(b.Blocker, b.Blocked)
@@ -77,8 +79,4 @@ func (s *Store) mountDev(mux *http.ServeMux, devEnv bool) {
 	}))
 }
 
-type devError string
-
-func (e devError) Error() string { return string(e) }
-
-const errBadBody = devError("bad body")
+var errBadBody = errors.New("bad body")

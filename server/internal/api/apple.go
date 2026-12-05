@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -181,7 +182,7 @@ func (s *Service) revokeApple(w http.ResponseWriter, r *http.Request, c auth.Cla
 		return
 	}
 	if err := s.apple.revoke(r.Context(), body.AuthorizationCode); err != nil {
-		if ae, ok := err.(*appleError); ok {
+		if ae := (*appleError)(nil); errors.As(err, &ae) {
 			s.apple.log.Warn("apple revocation failed", "step", ae.step, "status", ae.status, "body", ae.body)
 		} else {
 			s.apple.log.Warn("apple revocation failed", "err", err)

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"waypoints/server/internal/api"
 	"waypoints/server/internal/app"
@@ -27,21 +28,24 @@ type service struct {
 	cfg     app.Config
 	store   *store.Store
 	convoys *convoy.Service
+	log     *slog.Logger
 	http    *http.Client
 	tokLim  *api.Limiter
 	occLim  *api.Limiter
 }
 
 // Register mounts the token endpoint and installs the convoy room closer.
-func Register(a *app.App) {
-	s := &service{cfg: a.Config, store: app.MustLookup[*store.Store](a), http: &http.Client{Timeout: 5 * time.Second},
+func Register(a *app.App) { register(a) }
+
+func register(a *app.App) *service {
+	s := &service{cfg: a.Config, store: app.MustLookup[*store.Store](a), convoys: app.MustLookup[*convoy.Service](a),
+		log: a.Log.With("pkg", "voice"), http: &http.Client{Timeout: 5 * time.Second},
 		tokLim: api.NewLimiter(30, time.Hour), occLim: api.NewLimiter(30, time.Minute)}
-	if c, ok := app.Lookup[*convoy.Service](a); ok {
-		s.convoys = c
-		c.SetVoice(s)
-	}
-	a.Mux.HandleFunc("POST /v1/voice/token", api.Authed(app.MustLookup[*auth.Verifier](a), s.token))
-	a.Mux.HandleFunc("GET /v1/voice/occupants", api.Authed(app.MustLookup[*auth.Verifier](a), s.occupants))
+	s.convoys.SetVoice(s)
+	v := app.MustLookup[*auth.Verifier](a)
+	a.Mux.HandleFunc("POST /v1/voice/token", api.Authed(v, s.token))
+	a.Mux.HandleFunc("GET /v1/voice/occupants", api.Authed(v, s.occupants))
+	return s
 }
 
 func (s *service) configured() bool {
@@ -57,7 +61,8 @@ func (s *service) token(w http.ResponseWriter, r *http.Request, cl auth.Claims) 
 		ChannelID string `json:"channel_id"`
 		ConvoyID  string `json:"convoy_id"`
 	}
-	if api.Decode(r, &b) != nil || (b.ChannelID == "") == (b.ConvoyID == "") {
+	if api.Decode(r, &b) != nil || (b.ChannelID == "") == (b.ConvoyID == "") ||
+		(b.ChannelID != "" && !auth.IsUUID(b.ChannelID)) || len(b.ConvoyID) > 64 {
 		api.Error(w, http.StatusBadRequest, "bad body")
 		return
 	}
@@ -74,7 +79,7 @@ func (s *service) token(w http.ResponseWriter, r *http.Request, cl auth.Claims) 
 	if b.ConvoyID != "" {
 		// Convoy rooms: current members only, identified by realtime uid so a
 		// leaving member can be removed by uid (ConvoyLeft).
-		if perr != nil || s.convoys == nil || !s.convoys.IsMember(b.ConvoyID, p.UID) {
+		if perr != nil || !s.convoys.IsMember(b.ConvoyID, p.UID) {
 			api.Error(w, http.StatusForbidden, "not a member")
 			return
 		}
@@ -84,11 +89,12 @@ func (s *service) token(w http.ResponseWriter, r *http.Request, cl auth.Claims) 
 		if pool == nil {
 			return
 		}
-		var member bool
-		err := pool.QueryRow(r.Context(), `select exists (select 1 from public.channels c
-			join public.team_members m on m.team_id = c.team_id
-			where c.id = $1 and c.kind = 'voice' and m.user_id = $2)`, b.ChannelID, cl.UserID).Scan(&member)
-		if err != nil || !member {
+		member, err := inVoiceChannel(r.Context(), pool, b.ChannelID, cl.UserID)
+		if err != nil {
+			api.Error(w, http.StatusInternalServerError, "database error")
+			return
+		}
+		if !member {
 			api.Error(w, http.StatusForbidden, "not a member")
 			return
 		}
@@ -102,6 +108,15 @@ func (s *service) token(w http.ResponseWriter, r *http.Request, cl auth.Claims) 
 		return
 	}
 	api.JSON(w, http.StatusOK, map[string]string{"url": s.cfg.LiveKitURL, "token": signed})
+}
+
+// inVoiceChannel reports whether userID is on the team that owns voice channel channelID.
+func inVoiceChannel(ctx context.Context, pool *pgxpool.Pool, channelID, userID string) (bool, error) {
+	var member bool
+	err := pool.QueryRow(ctx, `select exists (select 1 from public.channels c
+		join public.team_members m on m.team_id = c.team_id
+		where c.id = $1 and c.kind = 'voice' and m.user_id = $2)`, channelID, userID).Scan(&member)
+	return member, err
 }
 
 func (s *service) sign(identity, name string, ttl time.Duration, video map[string]any) (string, error) {
@@ -151,7 +166,7 @@ func (s *service) occupants(w http.ResponseWriter, r *http.Request, cl auth.Clai
 	}
 	var ids []string
 	for _, id := range strings.Split(r.URL.Query().Get("channel_ids"), ",") {
-		if id = strings.TrimSpace(id); id != "" {
+		if id = strings.TrimSpace(id); auth.IsUUID(id) {
 			ids = append(ids, id)
 		}
 	}
@@ -167,16 +182,17 @@ func (s *service) occupants(w http.ResponseWriter, r *http.Request, cl auth.Clai
 		return
 	}
 	for _, id := range ids {
-		var member bool
-		err := pool.QueryRow(r.Context(), `select exists (select 1 from public.channels c
-			join public.team_members m on m.team_id = c.team_id
-			where c.id = $1 and c.kind = 'voice' and m.user_id = $2)`, id, cl.UserID).Scan(&member)
-		if err != nil || !member {
+		member, err := inVoiceChannel(r.Context(), pool, id, cl.UserID)
+		if err != nil {
+			s.log.Warn("voice channel membership", "err", err)
+			continue
+		}
+		if !member {
 			continue
 		}
 		list, err := s.listParticipants(r.Context(), "ch_"+id)
 		if err != nil {
-			slog.Debug("livekit list participants", "room", "ch_"+id, "err", err)
+			s.log.Debug("livekit list participants", "room", "ch_"+id, "err", err)
 			continue
 		}
 		out[id] = list
@@ -241,22 +257,19 @@ func (s *service) roomService(method, room string, body map[string]any) {
 	if err != nil {
 		return
 	}
-	base := s.cfg.LiveKitURL
-	base = strings.Replace(base, "wss://", "https://", 1)
-	base = strings.Replace(base, "ws://", "http://", 1)
 	raw, _ := json.Marshal(body)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		strings.TrimRight(base, "/")+"/twirp/livekit.RoomService/"+method, bytes.NewReader(raw))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.twirpURL(method), bytes.NewReader(raw))
 	if err != nil {
+		s.log.Warn("livekit room service", "method", method, "err", err)
 		return
 	}
 	req.Header.Set("Authorization", "Bearer "+tok)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := s.http.Do(req)
 	if err != nil {
-		slog.Debug("livekit room service", "method", method, "room", room, "err", err)
+		s.log.Debug("livekit room service", "method", method, "room", room, "err", err)
 		return
 	}
 	_ = resp.Body.Close()

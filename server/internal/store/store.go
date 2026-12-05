@@ -114,9 +114,6 @@ type Store struct {
 	reason string
 }
 
-// InMemory reports whether the store runs without a database.
-func (s *Store) InMemory() bool { return s.mem != nil }
-
 // Profile loads a user's profile. In memory mode unknown users get one.
 func (s *Store) Profile(ctx context.Context, userID string) (Profile, error) {
 	return s.b.Profile(ctx, userID)
