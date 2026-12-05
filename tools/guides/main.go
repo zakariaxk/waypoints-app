@@ -10,12 +10,15 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/signal"
 	"strings"
+	"unicode/utf8"
 )
 
 type part struct {
@@ -41,28 +44,45 @@ type guide struct {
 }
 
 func main() {
-	rawURL := flag.String("url", "", "page to scrape (http/https or file://)")
-	file := flag.String("file", "", "read HTML from a local file instead of fetching")
-	out := flag.String("out", "", "write the draft JSON here (default: stdout)")
-	make_ := flag.String("make", "", "vehicle make the guide applies to")
-	model := flag.String("model", "", "optional model/variant")
-	task := flag.String("task", "", "task title, e.g. \"front brake pad replacement\"")
-	difficulty := flag.Int("difficulty", 3, "difficulty 1-5")
-	timeMin := flag.Int("time-min", 30, "estimated minutes, low")
-	timeMax := flag.Int("time-max", 120, "estimated minutes, high")
-	emitSQL := flag.Bool("emit-sql", false, "also print an INSERT INTO public.repair_guides statement")
-	dedupe := flag.Bool("dedupe", false, "with -emit-sql and DATABASE_URL set, refuse to emit if a guide with the same (make, task) exists")
-	flag.Parse()
-
-	if *rawURL == "" && *file == "" {
-		log.Fatal("guides: -url or -file is required")
-	}
-	if *make_ == "" || *task == "" {
-		log.Fatal("guides: -make and -task are required")
-	}
-
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	if err := run(ctx, os.Args[1:], os.Stdout); err != nil {
+		log.Fatal("guides: ", err)
+	}
+}
+
+func run(ctx context.Context, args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("guides", flag.ContinueOnError)
+	rawURL := fs.String("url", "", "page to scrape (http/https or file://)")
+	file := fs.String("file", "", "read HTML from a local file instead of fetching")
+	out := fs.String("out", "", "write the draft JSON here (default: stdout)")
+	make_ := fs.String("make", "", "vehicle make the guide applies to")
+	model := fs.String("model", "", "optional model/variant")
+	task := fs.String("task", "", "task title, e.g. \"front brake pad replacement\"")
+	difficulty := fs.Int("difficulty", 3, "difficulty 1-5")
+	timeMin := fs.Int("time-min", 30, "estimated minutes, low")
+	timeMax := fs.Int("time-max", 120, "estimated minutes, high")
+	emitSQL := fs.Bool("emit-sql", false, "also print an INSERT INTO public.repair_guides statement")
+	dedupe := fs.Bool("dedupe", false, "with -emit-sql and DATABASE_URL set, refuse to emit if a guide with the same (make, task) exists")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	// The public.repair_guides checks, so a draft never fails at apply time.
+	switch {
+	case *rawURL == "" && *file == "":
+		return errors.New("-url or -file is required")
+	case *make_ == "" || *task == "":
+		return errors.New("-make and -task are required")
+	case utf8.RuneCountInString(*task) < 3 || utf8.RuneCountInString(*task) > 120:
+		return errors.New("-task must be 3 to 120 characters")
+	case utf8.RuneCountInString(*make_) > 40 || utf8.RuneCountInString(*model) > 60:
+		return errors.New("-make is at most 40 characters and -model at most 60")
+	case *difficulty < 1 || *difficulty > 5:
+		return errors.New("-difficulty must be 1 to 5")
+	case *timeMin <= 0 || *timeMax < *timeMin:
+		return errors.New("-time-min must be positive and -time-max at least -time-min")
+	}
 
 	var body []byte
 	var err error
@@ -79,12 +99,10 @@ func main() {
 		body, err = fetch(ctx, *rawURL)
 	}
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 
-	text := htmlText(string(body))
-	facts := extract(text)
-
+	facts := extract(htmlText(string(body)))
 	g := &guide{
 		Task:       *task,
 		Make:       *make_,
@@ -92,48 +110,45 @@ func main() {
 		Difficulty: *difficulty,
 		TimeMin:    *timeMin,
 		TimeMax:    *timeMax,
-		Tools:      facts.tools,
-		Parts:      facts.parts,
+		Tools:      orEmpty(facts.tools),
+		Parts:      orEmpty(facts.parts),
 		Steps:      facts.steps,
-		Tradeoffs:  facts.tradeoffs,
-		Mistakes:   facts.cautions,
+		Tradeoffs:  orEmpty(facts.tradeoffs),
+		Mistakes:   orEmpty(facts.cautions),
 		Sources:    []string{source},
 	}
 	if len(g.Steps) == 0 {
 		// Thin extraction: skeleton TODOs for the curator, never scraped prose.
 		g.Steps = []string{"TODO(curator): describe the procedure", "TODO(curator): reassembly and torque specs"}
 	}
-	if len(g.Tools) == 0 {
-		g.Tools = []string{}
-	}
-	if len(g.Parts) == 0 {
-		g.Parts = []part{}
-	}
-	if len(g.Tradeoffs) == 0 {
-		g.Tradeoffs = []string{}
-	}
-	if len(g.Mistakes) == 0 {
-		g.Mistakes = []string{}
-	}
 
 	doc, err := json.MarshalIndent(g, "", "  ")
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	if *out != "" {
 		if err := os.WriteFile(*out, append(doc, '\n'), 0o644); err != nil {
-			log.Fatal(err)
+			return err
 		}
 		log.Printf("wrote %s", *out)
 	} else {
-		fmt.Println(string(doc))
+		fmt.Fprintln(stdout, string(doc))
 	}
 
 	if *emitSQL {
 		sqlText, err := guideSQL(g, *dedupe)
 		if err != nil {
-			log.Fatal(err)
+			return err
 		}
-		fmt.Println(sqlText)
+		fmt.Fprintln(stdout, sqlText)
 	}
+	return nil
+}
+
+// orEmpty keeps JSON arrays as [] rather than null.
+func orEmpty[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
 }

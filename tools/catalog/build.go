@@ -3,6 +3,7 @@ package main
 import (
 	"hash/fnv"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -121,7 +122,7 @@ func build(vp map[string]*vpicMake, rows []epaRow, tests []testCar, supplement [
 }
 
 func key3(mk, model string, year int) string {
-	return mk + "|" + strings.ToLower(model) + "|" + itoa(year)
+	return mk + "|" + strings.ToLower(model) + "|" + strconv.Itoa(year)
 }
 
 func normWords(s string) []string {
@@ -447,7 +448,7 @@ func assemble(vs []variantRow) *catalog {
 	usedVariant := map[int64]bool{}
 	for i := range vs {
 		v := &vs[i]
-		key := strings.ToLower(strings.Join([]string{v.Make, v.Model, itoa(v.Year), v.Trim, v.Engine, v.Drive, v.Trans}, "|"))
+		key := strings.ToLower(strings.Join([]string{v.Make, v.Model, strconv.Itoa(v.Year), v.Trim, v.Engine, v.Drive, v.Trans}, "|"))
 		v.ID = stableID("variant|"+key, 1<<40, usedVariant)
 		v.ModelID = modelIDs[v.Make+"|"+strings.ToLower(v.Model)]
 	}
@@ -465,26 +466,4 @@ func stableID(key string, limit int64, used map[int64]bool) int64 {
 	}
 	used[id] = true
 	return id
-}
-
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	neg := n < 0
-	if neg {
-		n = -n
-	}
-	var b [20]byte
-	i := len(b)
-	for n > 0 {
-		i--
-		b[i] = byte('0' + n%10)
-		n /= 10
-	}
-	if neg {
-		i--
-		b[i] = '-'
-	}
-	return string(b[i:])
 }

@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// quote renders a Go value as a SQL literal. JSON fields are embedded as
+// lit renders a Go value as a jsonb literal. JSON fields are embedded as
 // dollar-quoted jsonb so a curator can read the INSERT directly.
 func lit(v any) string {
 	b, _ := json.Marshal(v)

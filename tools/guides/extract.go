@@ -8,13 +8,13 @@ import (
 )
 
 var (
-	reSkip       = regexp.MustCompile(`(?is)</?(script|style|noscript|head|svg|form)[^>]*>`)
+	reSkip       = regexp.MustCompile(`(?is)</?(script|style|noscript|head|svg|form)\b[^>]*>`)
 	reTag        = regexp.MustCompile(`(?s)<[^>]+>`)
 	reBlock      = regexp.MustCompile(`(?i)<\s*(br|/p|/div|/li|/h[1-6]|/tr|li|p|div|h[1-6]|tr)[^>]*>`)
 	reSpace      = regexp.MustCompile(`[ \t]+`)
-	reStepLine   = regexp.MustCompile(`^\s*(?:step\s*)?(\d{1,2})[.)]\s+(.+)`)
+	reStepLine   = regexp.MustCompile(`(?i)^\s*(?:step\s*)?(\d{1,2})[.)]\s+(.+)`)
 	reTorque     = regexp.MustCompile(`(?i)\b(\d+(?:\.\d+)?)\s*(ft-?lbs?|foot-?pounds?|nm|newton-?meters?|in-?lbs?)\b`)
-	rePartNumber = regexp.MustCompile(`\b(?:part\s*(?:number|no\.?|#)|p/?n|oem)\s*[:#.\-]\s*([A-Z0-9][A-Z0-9.\-/]{4,20})\b`)
+	rePartNumber = regexp.MustCompile(`\b(?i:part\s*(?:number|no\.?|#)|p/?n|oem)\s*[:#.\-]\s*([A-Z0-9][A-Z0-9.\-/]{4,20})\b`)
 	reImperative = regexp.MustCompile(`(?i)^(remove|install|unbolt|bolt|loosen|tighten|torque|jack|lift|raise|lower|disconnect|connect|drain|refill|fill|replace|pull|push|pry|slide|unplug|plug|detach|attach|unscrew|screw|clip|unclip|grease|clean|inspect|check|align|bleed|pump|press|extract|insert|seat|mount|support|chock|locate|mark|measure|set|turn|rotate|spin|crack|undo|reinstall|refit|hook|hang|swing|drop|hold|release|apply|coat|lubricate|take|put|place|use|undo)\b`)
 	reCaution    = regexp.MustCompile(`(?i)\b(caution|warning|careful|do not|don't|never|avoid|hot|support (?:the )?(?:car|vehicle)|jack stands?|wear (?:gloves|eye)|disconnect the battery|chock)\b`)
 	reTradeoff   = regexp.MustCompile(`(?i)\b(instead of|rather than|cheaper|oem vs|aftermarket|worth it|trade-?off|downside|however|on the other hand|pros? and cons?)\b`)
@@ -22,6 +22,16 @@ var (
 	reCite       = regexp.MustCompile(`\[\d+\]`)
 	reCost       = regexp.MustCompile(`\$\s*(\d+(?:\.\d+)?)`)
 )
+
+// reSkipBody drops each non-content element with everything inside it (RE2 has no
+// backreferences, so one expression per tag).
+var reSkipBody = func() []*regexp.Regexp {
+	var out []*regexp.Regexp
+	for _, tag := range []string{"script", "style", "noscript", "head", "svg", "form"} {
+		out = append(out, regexp.MustCompile(`(?is)<`+tag+`\b[^>]*>.*?</`+tag+`\s*>`))
+	}
+	return out
+}()
 
 // toolWords maps a regex word to the canonical tool name emitted.
 var toolWords = []struct {
@@ -72,17 +82,8 @@ var partWords = []*regexp.Regexp{
 // htmlText strips markup to readable plain text: scripts/styles removed, block
 // tags become newlines, entities decoded.
 func htmlText(doc string) string {
-	// Drop script/style/etc. bodies by blanking everything between their tags.
-	for _, tag := range []string{"script", "style", "noscript", "head", "svg", "form"} {
-		open := "<" + tag
-		for {
-			i := strings.Index(strings.ToLower(doc), open)
-			j := strings.Index(strings.ToLower(doc), "</"+tag+">")
-			if i < 0 || j < 0 || j < i {
-				break
-			}
-			doc = doc[:i] + " " + doc[j+len(tag)+3:]
-		}
+	for _, re := range reSkipBody {
+		doc = re.ReplaceAllString(doc, " ")
 	}
 	doc = reSkip.ReplaceAllString(doc, " ")
 	doc = reBlock.ReplaceAllString(doc, "\n")
@@ -114,7 +115,6 @@ func extract(text string) facts {
 	seenTool := map[string]bool{}
 	seenPart := map[string]bool{}
 	seenStep := map[string]bool{}
-	var lastPart *part
 
 	for _, line := range strings.Split(text, "\n") {
 		lower := strings.ToLower(line)
@@ -156,15 +156,14 @@ func extract(text string) facts {
 		}
 
 		if m := rePartNumber.FindStringSubmatch(line); m != nil && len(f.parts) > 0 {
-			lastPart = &f.parts[len(f.parts)-1]
-			lastPart.PartNumber = m[1]
+			f.parts[len(f.parts)-1].PartNumber = m[1]
 		}
 
 		if m := reCost.FindStringSubmatch(line); m != nil && len(f.parts) > 0 {
 			var dollars float64
 			fmt.Sscanf(m[1], "%f", &dollars)
 			cents := int(dollars * 100)
-			lastPart = &f.parts[len(f.parts)-1]
+			lastPart := &f.parts[len(f.parts)-1]
 			if lastPart.EstCostLow == 0 {
 				lastPart.EstCostLow = cents
 			}
@@ -208,8 +207,8 @@ func condense(s string) string {
 	if i := strings.IndexAny(s, ";:—"); i > 0 {
 		s = s[:i]
 	}
-	if len(s) > 72 {
-		s = strings.TrimSpace(s[:72])
+	if r := []rune(s); len(r) > 72 {
+		s = strings.TrimSpace(string(r[:72])) // runes: a byte cut could split a character
 		if i := strings.LastIndex(s, " "); i > 20 {
 			s = s[:i]
 		}

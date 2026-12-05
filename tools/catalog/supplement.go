@@ -4,6 +4,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"log"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -20,6 +21,38 @@ type supplementRow struct {
 }
 
 func loadSupplement(path string) ([]supplementRow, error) {
+	recs, err := readCSV(path)
+	if err != nil || len(recs) == 0 {
+		return nil, err
+	}
+	col := columns(recs[0])
+	var out []supplementRow
+	seen := map[string][]supplementRow{}
+	for n, rec := range recs[1:] {
+		get := func(k string) string { return field(rec, col, k) }
+		from, errF := strconv.Atoi(get("year_from"))
+		to, errT := strconv.Atoi(get("year_to"))
+		s := supplementRow{Make: get("make"), Model: get("model"), From: from, To: to, Trim: get("trim"), Source: get("source_url")}
+		if s.Make == "" || s.Model == "" || errF != nil || errT != nil || s.From < 1886 || s.To < s.From || s.To > lastYear {
+			return nil, fmt.Errorf("%s line %d: make, model, and years (1886..%d) are required", path, n+2, lastYear)
+		}
+		if !validSource(s.Source) {
+			return nil, fmt.Errorf("%s line %d: source_url is required", path, n+2)
+		}
+		key := strings.ToLower(s.Make + "|" + s.Model + "|" + s.Trim)
+		for _, p := range seen[key] {
+			if s.From <= p.To && p.From <= s.To {
+				return nil, fmt.Errorf("%s line %d: years overlap another %s %s row (%d-%d)", path, n+2, s.Make, s.Model, p.From, p.To)
+			}
+		}
+		seen[key] = append(seen[key], s)
+		out = append(out, s)
+	}
+	return out, nil
+}
+
+// readCSV reads a hand-kept CSV: # comments, header first, short rows allowed.
+func readCSV(path string) ([][]string, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -28,29 +61,14 @@ func loadSupplement(path string) ([]supplementRow, error) {
 	r := csv.NewReader(f)
 	r.Comment = '#'
 	r.FieldsPerRecord = -1
-	recs, err := r.ReadAll()
-	if err != nil {
-		return nil, err
-	}
-	if len(recs) == 0 {
-		return nil, nil
-	}
-	col := columns(recs[0])
-	var out []supplementRow
-	for n, rec := range recs[1:] {
-		get := func(k string) string { return field(rec, col, k) }
-		from, _ := strconv.Atoi(get("year_from"))
-		to, _ := strconv.Atoi(get("year_to"))
-		s := supplementRow{Make: get("make"), Model: get("model"), From: from, To: to, Trim: get("trim"), Source: get("source_url")}
-		if s.Make == "" || s.Model == "" || s.From == 0 || s.To < s.From {
-			return nil, fmt.Errorf("supplement.csv line %d: make, model, and years are required", n+2)
-		}
-		if !strings.HasPrefix(s.Source, "http") {
-			return nil, fmt.Errorf("supplement.csv line %d: source_url is required", n+2)
-		}
-		out = append(out, s)
-	}
-	return out, nil
+	return r.ReadAll()
+}
+
+// validSource is an absolute http(s) URL with a host: the page a row's facts were read
+// from (PRD 2.2).
+func validSource(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != ""
 }
 
 // applySupplement adds one bare variant per supplement model-year the catalog lacks.

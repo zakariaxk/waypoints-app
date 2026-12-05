@@ -862,34 +862,41 @@ func footprintMB(pids []string) float64 {
 		if err != nil {
 			return 0
 		}
-		found := false
-		for _, line := range strings.Split(string(b), "\n") {
-			v, ok := strings.CutPrefix(strings.TrimSpace(line), "phys_footprint:")
-			if !ok {
-				continue
-			}
-			f := strings.Fields(v)
-			if len(f) < 2 {
-				continue
-			}
-			x, _ := strconv.ParseFloat(f[0], 64)
-			switch f[1] {
-			case "KB":
-				x /= 1024
-			case "GB":
-				x *= 1024
-			case "B":
-				x /= 1 << 20
-			}
-			total += x
-			found = true
-			break
-		}
-		if !found {
+		x, ok := parseFootprint(string(b))
+		if !ok {
 			return 0
 		}
+		total += x
 	}
 	return round(total, 1)
+}
+
+// parseFootprint reads the first "phys_footprint: <n> <unit>" line of footprint(1) output, in MB.
+func parseFootprint(out string) (float64, bool) {
+	for _, line := range strings.Split(out, "\n") {
+		v, ok := strings.CutPrefix(strings.TrimSpace(line), "phys_footprint:")
+		if !ok {
+			continue
+		}
+		f := strings.Fields(v)
+		if len(f) < 2 {
+			continue
+		}
+		x, err := strconv.ParseFloat(f[0], 64)
+		if err != nil {
+			continue
+		}
+		switch f[1] {
+		case "KB":
+			x /= 1024
+		case "GB":
+			x *= 1024
+		case "B":
+			x /= 1 << 20
+		}
+		return x, true
+	}
+	return 0, false
 }
 
 // cpuSeconds sums user+system CPU time of the given pids, from ps; -1 if unknown.

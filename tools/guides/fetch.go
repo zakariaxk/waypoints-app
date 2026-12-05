@@ -17,7 +17,7 @@ var (
 	rateMu    sync.Mutex
 	lastFetch time.Time
 	robotsMu  sync.Mutex
-	robotsOK  = map[string]bool{}
+	robots    = map[string][]string{} // scheme://host -> Disallow prefixes that apply to us
 )
 
 // fetch GETs rawURL politely: robots.txt checked once per host and requests are
@@ -53,39 +53,42 @@ func fetch(ctx context.Context, rawURL string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 }
 
-// allowRobots fetches the host's robots.txt once and reports whether a generic
-// agent may GET the path. Unreachable robots.txt means allowed.
+// allowRobots fetches the host's robots.txt once and reports whether this agent may GET
+// the path. An unreachable or missing robots.txt allows everything.
 func allowRobots(ctx context.Context, u *url.URL) error {
 	host := u.Scheme + "://" + u.Host
 	robotsMu.Lock()
-	ok, seen := robotsOK[host+":"+u.Path]
+	rules, seen := robots[host]
 	robotsMu.Unlock()
-	if seen && !ok {
-		return fmt.Errorf("robots.txt disallows %s", u.Path)
-	}
-	if seen {
-		return nil
-	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, host+"/robots.txt", nil)
-	if err != nil {
-		return err
-	}
-	resp, err := client.Do(req)
-	if err != nil || resp.StatusCode != http.StatusOK {
-		if resp != nil {
+	if !seen {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, host+"/robots.txt", nil)
+		if err != nil {
+			return err
+		}
+		if resp, err := client.Do(req); err == nil {
+			if resp.StatusCode == http.StatusOK {
+				rules = parseRobots(io.LimitReader(resp.Body, 1<<20))
+			}
 			resp.Body.Close()
 		}
 		robotsMu.Lock()
-		robotsOK[host+":"+u.Path] = true
+		robots[host] = rules
 		robotsMu.Unlock()
-		return nil
 	}
-	defer resp.Body.Close()
+	for _, d := range rules {
+		if strings.HasPrefix(u.Path, d) {
+			return fmt.Errorf("robots.txt disallows %s", u.Path)
+		}
+	}
+	return nil
+}
 
-	allowed := true
-	applies := false
-	sc := bufio.NewScanner(io.LimitReader(resp.Body, 1<<20))
+// parseRobots returns the Disallow prefixes of every group naming "*" or waypoints. A
+// group is a run of User-agent lines and the rules after it.
+func parseRobots(r io.Reader) []string {
+	var out []string
+	applies, inRules := false, false
+	sc := bufio.NewScanner(r)
 	for sc.Scan() {
 		line, _, _ := strings.Cut(sc.Text(), "#")
 		k, v, found := strings.Cut(line, ":")
@@ -96,18 +99,18 @@ func allowRobots(ctx context.Context, u *url.URL) error {
 		v = strings.TrimSpace(v)
 		switch k {
 		case "user-agent":
-			applies = v == "*" || strings.Contains(strings.ToLower(v), "waypoints")
-		case "disallow":
-			if applies && v != "" && strings.HasPrefix(u.Path, v) {
-				allowed = false
+			if inRules { // a new group starts
+				applies, inRules = false, false
 			}
+			applies = applies || v == "*" || strings.Contains(strings.ToLower(v), "waypoints")
+		case "disallow":
+			inRules = true
+			if applies && v != "" {
+				out = append(out, v)
+			}
+		default:
+			inRules = true
 		}
 	}
-	robotsMu.Lock()
-	robotsOK[host+":"+u.Path] = allowed
-	robotsMu.Unlock()
-	if !allowed {
-		return fmt.Errorf("robots.txt disallows %s", u.Path)
-	}
-	return nil
+	return out
 }

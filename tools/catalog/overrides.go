@@ -1,10 +1,9 @@
 package main
 
 import (
-	"encoding/csv"
 	"fmt"
 	"log"
-	"os"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -30,47 +29,90 @@ type override struct {
 	MatchOnly   bool   // label matching EPA variants but never insert a variant of its own
 }
 
+var exactTrans = regexp.MustCompile(`^\d{1,2}-speed (manual|automatic|dual-clutch)$`)
+
 func loadOverrides(path string) ([]override, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	r := csv.NewReader(f)
-	r.Comment = '#'
-	r.FieldsPerRecord = -1
-	recs, err := r.ReadAll()
-	if err != nil {
+	recs, err := readCSV(path)
+	if err != nil || len(recs) == 0 {
 		return nil, err
 	}
 	col := columns(recs[0])
 	var out []override
+	seen := map[string][]override{} // match key -> rows, to catch overlapping years
 	for n, rec := range recs[1:] {
+		line := n + 2
+		var bad []string
 		get := func(k string) string { return field(rec, col, k) }
-		num := func(k string) int { v, _ := strconv.Atoi(get(k)); return v }
-		o := override{
-			Make: get("make"), Model: get("model"), From: num("year_from"), To: num("year_to"),
-			Trim: get("trim"), Cyl: num("cyl"), Asp: get("aspiration"), Trans: get("trans"),
-			Drive: get("drive"), HP: num("hp"), Torque: num("torque_lbft"), Weight: num("weight_lb"),
-			Redline: num("redline"), Source: get("source_url"), MatchOnly: get("match_only") == "1",
+		// num parses an optional integer column that must lie in [lo, hi] when present.
+		num := func(k string, lo, hi int) int {
+			s := get(k)
+			if s == "" {
+				return 0
+			}
+			v, err := strconv.Atoi(s)
+			if err != nil || v < lo || v > hi {
+				bad = append(bad, fmt.Sprintf("%s %q outside %d..%d", k, s, lo, hi))
+			}
+			return v
 		}
-		o.Displ, _ = strconv.ParseFloat(get("displ"), 64)
+		o := override{
+			Make: get("make"), Model: get("model"), From: num("year_from", 1886, lastYear), To: num("year_to", 1886, lastYear),
+			Trim: get("trim"), Cyl: num("cyl", 1, 16), Asp: get("aspiration"), Trans: get("trans"),
+			Drive: get("drive"), HP: num("hp", 40, 2000), Torque: num("torque_lbft", 40, 2000), Weight: num("weight_lb", 1000, 10000),
+			Redline: num("redline", 3000, 12000), Source: get("source_url"), MatchOnly: get("match_only") == "1",
+		}
+		if d := get("displ"); d != "" {
+			if o.Displ, err = strconv.ParseFloat(d, 64); err != nil || o.Displ < 0.5 || o.Displ > 10 {
+				bad = append(bad, fmt.Sprintf("displ %q outside 0.5..10", d))
+			}
+		}
 		if e := get("epa_contains"); e != "" {
 			// Spaces are kept so " si " matches the word and not "SIDI".
-			if i, ok := col["epa_contains"]; ok {
-				e = rec[i]
-			}
-			o.EPAContains = strings.Split(strings.ToLower(e), "|")
+			o.EPAContains = strings.Split(strings.ToLower(rec[col["epa_contains"]]), "|")
 		}
 		if g := get("gears"); g != "" {
+			for _, r := range strings.Split(g, ";") {
+				if x, err := strconv.ParseFloat(r, 64); err != nil || x <= 0 || x > 10 {
+					bad = append(bad, fmt.Sprintf("gear ratio %q", r))
+				}
+			}
 			o.Gears = "[" + strings.ReplaceAll(g, ";", ",") + "]"
 		}
+		switch o.Asp {
+		case "", "natural", "turbo", "supercharged", "twincharged":
+		default:
+			bad = append(bad, "aspiration "+o.Asp)
+		}
+		switch o.Drive {
+		case "", "fwd", "rwd", "awd", "4wd":
+		default:
+			bad = append(bad, "drive "+o.Drive)
+		}
+		if o.Trans != "" && o.Trans != "manual" && o.Trans != "automatic" && o.Trans != "CVT" && !exactTrans.MatchString(o.Trans) {
+			bad = append(bad, "trans "+o.Trans)
+		}
+		if m := get("match_only"); m != "" && m != "1" {
+			bad = append(bad, "match_only "+m)
+		}
 		if o.Make == "" || o.Model == "" || o.From == 0 || o.To < o.From {
-			return nil, fmt.Errorf("overrides.csv line %d: make, model, and years are required", n+2)
+			bad = append(bad, "make, model, and years are required")
 		}
-		if !strings.HasPrefix(o.Source, "http") {
-			return nil, fmt.Errorf("overrides.csv line %d: source_url is required", n+2)
+		if !validSource(o.Source) {
+			bad = append(bad, "source_url is required")
 		}
+		// Two rows that select the same variants over overlapping years: the first labels them
+		// and the second never sees them (matches skips labelled variants).
+		key := strings.ToLower(strings.Join([]string{o.Make, o.Model, o.Trim, get("displ"), get("cyl"), o.Asp, o.Trans,
+			strings.Join(o.EPAContains, "|")}, ","))
+		for _, p := range seen[key] {
+			if o.From <= p.To && p.From <= o.To {
+				bad = append(bad, fmt.Sprintf("years overlap another row for %s %s %d-%d", p.Make, p.Model, p.From, p.To))
+			}
+		}
+		if len(bad) > 0 {
+			return nil, fmt.Errorf("%s line %d: %s", path, line, strings.Join(bad, "; "))
+		}
+		seen[key] = append(seen[key], o)
 		out = append(out, o)
 	}
 	return out, nil

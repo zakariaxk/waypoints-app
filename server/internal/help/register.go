@@ -18,6 +18,7 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -268,7 +269,9 @@ func (s *Service) notifyNearby(ctx context.Context, r requestJSON) {
 		}
 	}
 	rows.Close()
-	if err := rows.Err(); err != nil { slog.Warn("rows iteration", "err", err) }
+	if err := rows.Err(); err != nil {
+		slog.Warn("help notify", "err", err, "request", r.ID)
+	}
 	name := "A friend"
 	if p, err := s.store.Profile(ctx, r.requester); err == nil && p.DisplayName != "" {
 		name = p.DisplayName
@@ -280,23 +283,30 @@ func (s *Service) notifyNearby(ctx context.Context, r requestJSON) {
 
 // MARK: handlers
 
+// parseBBox reads min_lat, min_lng, max_lat, max_lng: finite, on the globe, ordered, and at
+// most 20 degrees a side.
+func parseBBox(q url.Values) (minLat, minLng, maxLat, maxLng float64, ok bool) {
+	ok = true
+	f := func(k string, limit float64) float64 {
+		v, err := strconv.ParseFloat(q.Get(k), 64)
+		if err != nil || math.IsNaN(v) || v < -limit || v > limit { // NaN and ±Inf fail here
+			ok = false
+		}
+		return v
+	}
+	minLat, minLng, maxLat, maxLng = f("min_lat", 90), f("min_lng", 180), f("max_lat", 90), f("max_lng", 180)
+	ok = ok && minLat <= maxLat && minLng <= maxLng && maxLat-minLat <= 20 && maxLng-minLng <= 20
+	return
+}
+
 func (s *Service) list(w http.ResponseWriter, r *http.Request, c auth.Claims) {
-	pool := api.Pool(w, s.store)
-	if pool == nil {
+	minLat, minLng, maxLat, maxLng, ok := parseBBox(r.URL.Query())
+	if !ok {
+		api.Error(w, http.StatusBadRequest, "bbox")
 		return
 	}
-	q := r.URL.Query()
-	f := func(k string) (float64, bool) {
-		v, err := strconv.ParseFloat(q.Get(k), 64)
-		return v, err == nil && !math.IsNaN(v)
-	}
-	minLat, ok1 := f("min_lat")
-	minLng, ok2 := f("min_lng")
-	maxLat, ok3 := f("max_lat")
-	maxLng, ok4 := f("max_lng")
-	if !ok1 || !ok2 || !ok3 || !ok4 || minLat > maxLat || minLng > maxLng ||
-		maxLat-minLat > 20 || maxLng-minLng > 20 {
-		api.Error(w, http.StatusBadRequest, "bbox")
+	pool := api.Pool(w, s.store)
+	if pool == nil {
 		return
 	}
 	ctx := r.Context()
@@ -319,7 +329,10 @@ func (s *Service) list(w http.ResponseWriter, r *http.Request, c auth.Claims) {
 		}
 	}
 	rows.Close()
-	if err := rows.Err(); err != nil { slog.Warn("rows iteration", "err", err) }
+	if err := rows.Err(); err != nil {
+		api.Error(w, http.StatusInternalServerError, "could not load")
+		return
+	}
 	for i := range out {
 		s.dress(ctx, pool, &out[i], c.UserID)
 	}
@@ -518,7 +531,9 @@ func (s *Service) expire(ctx context.Context, pool *pgxpool.Pool, where string, 
 		}
 	}
 	rows.Close()
-	if err := rows.Err(); err != nil { slog.Warn("rows iteration", "err", err) }
+	if err := rows.Err(); err != nil {
+		slog.Warn("help expiry", "err", err)
+	}
 	for _, x := range ended {
 		s.publish(context.WithoutCancel(ctx), x, wire.MapEvent_REMOVE)
 	}

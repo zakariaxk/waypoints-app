@@ -76,6 +76,11 @@ def key_of(literal: str) -> str | None:
     return literal
 
 
+def unescape(s: str) -> str:
+    """The runtime text of a Swift literal body: \\" \\\\ \\n \\t, in one pass so "\\\\n" stays a backslash and n."""
+    return re.sub(r'\\(["\\nt])', lambda m: {"n": "\n", "t": "\t"}.get(m.group(1), m.group(1)), s)
+
+
 def key_variants(literal: str) -> set[str]:
     """All catalog keys a literal can produce: %@ base plus specifier variants."""
     matches = list(INTERP.finditer(literal))
@@ -83,18 +88,14 @@ def key_variants(literal: str) -> set[str]:
     if n == 0 or n > 3 or 3 ** n > MAX_VARIANTS:
         # Beyond the variant budget: emit %@ plus uniform-typed fallbacks so that
         # e.g. an all-int literal still hits the catalog (Swift emits typed keys).
-        base = INTERP.sub("%@", literal).replace('\\"', '"').replace("\\n", "\n")
-        out = {base}
-        for spec in SPECIFIERS[1:]:
-            out.add(INTERP.sub(spec, literal).replace('\\"', '"').replace("\\n", "\n"))
-        return out
+        return {unescape(INTERP.sub(spec, literal)) for spec in SPECIFIERS}
     parts = INTERP.split(literal)
     out = set()
     for combo in itertools.product(SPECIFIERS, repeat=n):
         s = parts[0]
         for i, spec in enumerate(combo):
             s += spec + parts[i + 1]
-        out.add(s.replace('\\"', '"').replace("\\n", "\n"))
+        out.add(unescape(s))
     return out
 
 
@@ -132,12 +133,14 @@ def main() -> None:
                 path = os.path.join(dp, fn)
                 if any(skip in path.replace(os.sep, "/") for skip in SKIP):
                     continue
-                text = open(path, encoding="utf-8").read()
+                with open(path, encoding="utf-8") as f:
+                    text = f.read()
                 keys |= keys_in(text)
                 if apply:
                     new = apply_bundle(text)
                     if new != text:
-                        open(path, "w", encoding="utf-8").write(new)
+                        with open(path, "w", encoding="utf-8") as f:
+                            f.write(new)
         if not keys:
             continue
         res = os.path.join(src, "Resources")
@@ -145,10 +148,12 @@ def main() -> None:
         cat_path = os.path.join(res, "Localizable.xcstrings")
         existing = {}
         if os.path.exists(cat_path):
-            existing = json.load(open(cat_path, encoding="utf-8")).get("strings", {})
+            with open(cat_path, encoding="utf-8") as f:
+                existing = json.load(f).get("strings", {})
         strings = {k: existing.get(k, {"extractionState": "manual"}) for k in sorted(keys)}
-        json.dump({"sourceLanguage": "en", "strings": strings, "version": "1.0"},
-                  open(cat_path, "w", encoding="utf-8"), indent=2, ensure_ascii=False, sort_keys=True)
+        with open(cat_path, "w", encoding="utf-8") as f:
+            json.dump({"sourceLanguage": "en", "strings": strings, "version": "1.0"},
+                      f, indent=2, ensure_ascii=False, sort_keys=True)
         print(f"{module:20s} {len(keys)} keys")
         for k, v in strings.items():
             if k in union and union[k] != v and v.get("localizations"):
@@ -157,8 +162,9 @@ def main() -> None:
                     continue
                 union[k] = v
             union.setdefault(k, v)
-    json.dump({"sourceLanguage": "en", "strings": dict(sorted(union.items())), "version": "1.0"},
-              open(APP_CATALOG, "w", encoding="utf-8"), indent=2, ensure_ascii=False, sort_keys=True)
+    with open(APP_CATALOG, "w", encoding="utf-8") as f:
+        json.dump({"sourceLanguage": "en", "strings": dict(sorted(union.items())), "version": "1.0"},
+                  f, indent=2, ensure_ascii=False, sort_keys=True)
     print(f"{'App (union)':20s} {len(union)} keys")
 
 

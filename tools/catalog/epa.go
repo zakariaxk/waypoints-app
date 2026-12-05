@@ -59,8 +59,16 @@ func loadEPA(ctx context.Context, f *fetcher) ([]epaRow, error) {
 	if body == nil {
 		return nil, fmt.Errorf("vehicles.csv not in zip")
 	}
-	defer body.Close()
+	raw, err := io.ReadAll(body)
+	body.Close()
+	if err != nil {
+		return nil, err
+	}
+	return parseEPA(raw)
+}
 
+// parseEPA reads vehicles.csv (ISO-8859-1), keeping rows of curated car makes.
+func parseEPA(raw []byte) ([]epaRow, error) {
 	byEPAName := map[string]string{}
 	for _, m := range curatedMakes {
 		if m.Bike {
@@ -72,7 +80,7 @@ func loadEPA(ctx context.Context, f *fetcher) ([]epaRow, error) {
 		}
 	}
 
-	r := csv.NewReader(latin1(body))
+	r := csv.NewReader(latin1(raw))
 	r.FieldsPerRecord = -1
 	header, err := r.Read()
 	if err != nil {
@@ -160,7 +168,7 @@ func loadTestCars(ctx context.Context, f *fetcher) ([]testCar, error) {
 		if strings.HasSuffix(u, ".xlsx") {
 			rows, err = readXLSX(b)
 		} else {
-			cr := csv.NewReader(latin1(bytes.NewReader(b)))
+			cr := csv.NewReader(latin1(b))
 			cr.FieldsPerRecord = -1
 			cr.LazyQuotes = true
 			rows, err = cr.ReadAll()
@@ -226,11 +234,7 @@ func field(rec []string, col map[string]int, name string) string {
 }
 
 // latin1 decodes ISO-8859-1 (both EPA files use it) into UTF-8.
-func latin1(r io.Reader) io.Reader {
-	b, err := io.ReadAll(r)
-	if err != nil {
-		return bytes.NewReader(nil)
-	}
+func latin1(b []byte) io.Reader {
 	var out bytes.Buffer
 	out.Grow(len(b))
 	for _, c := range b {

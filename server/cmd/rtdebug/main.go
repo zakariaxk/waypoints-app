@@ -499,7 +499,9 @@ func (u *user) token() string {
 
 func friends(a, b *user) error { return post("/dev/friends", map[string]string{"a": a.id, "b": b.id}) }
 
-func putPrivacy(u *user, body map[string]any) error { return api(http.MethodPut, "/v1/privacy", u, body, nil) }
+func putPrivacy(u *user, body map[string]any) error {
+	return api(http.MethodPut, "/v1/privacy", u, body, nil)
+}
 
 func health() error {
 	resp, err := http.Get(*baseURL + "/healthz")

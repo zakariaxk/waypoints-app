@@ -66,7 +66,10 @@ func readXLSX(b []byte) ([][]string, error) {
 		}
 		var out []string
 		for _, c := range r.Cells {
-			i := colIndex(c.Ref)
+			i := len(out) // a cell without a reference follows the previous one
+			if j := colIndex(c.Ref); j >= 0 {
+				i = j
+			}
 			for len(out) <= i {
 				out = append(out, "")
 			}

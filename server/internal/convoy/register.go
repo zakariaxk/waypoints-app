@@ -16,11 +16,12 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"math/big"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"waypoints/server/internal/api"
 	"waypoints/server/internal/app"
@@ -90,9 +91,10 @@ type Service struct {
 	bus   bus.Bus // nil in single-node mode
 	node  string
 
-	mu     sync.Mutex
-	byID   map[string]*Convoy
-	byCode map[string]string
+	mirror  sync.Mutex // serialises changed
+	mu      sync.Mutex
+	byID    map[string]*Convoy
+	byCode  map[string]string
 	unsub   map[string]func()    // c.<id> bus subscriptions for registry entries
 	infos   map[uint64]*hub.Info // remote publishers' marker identities, deduplicated
 	emptyAt map[string]time.Time // registry entries with no connected members, since
@@ -116,11 +118,11 @@ func (s *Service) SetVoice(v VoiceRooms) {
 // Register mounts the convoy endpoints and installs the membership authority.
 func Register(a *app.App) {
 	s := &Service{
-		store:  app.MustLookup[*store.Store](a),
-		ws:     app.MustLookup[*ws.Server](a),
-		log:    a.Log,
-		byID:   map[string]*Convoy{},
-		byCode: map[string]string{},
+		store:   app.MustLookup[*store.Store](a),
+		ws:      app.MustLookup[*ws.Server](a),
+		log:     a.Log,
+		byID:    map[string]*Convoy{},
+		byCode:  map[string]string{},
 		unsub:   map[string]func(){},
 		infos:   map[uint64]*hub.Info{},
 		emptyAt: map[string]time.Time{},
@@ -231,11 +233,22 @@ func (s *Service) load(ctx context.Context, where, arg string) *Convoy {
 		return nil
 	}
 	var raw []byte
-	if pool.QueryRow(ctx, `select state from public.convoys where `+where+` and not ended`, arg).Scan(&raw) != nil {
+	if err := pool.QueryRow(ctx, `select state from public.convoys where `+where+` and not ended`, arg).Scan(&raw); err != nil {
+		if !errors.Is(err, pgx.ErrNoRows) {
+			s.log.Warn("convoy load", "err", err)
+		}
 		return nil
 	}
+	return s.adopt(raw)
+}
+
+// adopt registers a mirrored record (the state column), unless the convoy is
+// already in the registry; it is how a restarted or another node picks a
+// convoy up.
+func (s *Service) adopt(raw []byte) *Convoy {
 	var c Convoy
-	if json.Unmarshal(raw, &c) != nil {
+	if err := json.Unmarshal(raw, &c); err != nil || c.ID == "" {
+		s.log.Warn("convoy mirror unreadable", "err", err)
 		return nil
 	}
 	s.mu.Lock()
@@ -249,8 +262,12 @@ func (s *Service) load(ctx context.Context, where, arg string) *Convoy {
 	return &c
 }
 
-// changed mirrors to Postgres and sends ConvoyState to every member.
+// changed mirrors to Postgres and sends ConvoyState to every member. Calls
+// are serialised so two concurrent changes cannot land in the mirror, the bus,
+// or members' sockets out of order (an older state overwriting a newer one).
 func (s *Service) changed(ctx context.Context, c *Convoy) {
+	s.mirror.Lock()
+	defer s.mirror.Unlock()
 	s.mu.Lock()
 	raw, _ := json.Marshal(c)
 	st := c.wire()
@@ -433,16 +450,15 @@ func validJoinCode(code string) bool {
 	return true
 }
 
+// randomCode draws n characters from codeAlphabet. 32 divides 256, so taking
+// each random byte modulo 32 is unbiased; crypto/rand.Read never fails.
 func randomCode(n int) string {
-	var b strings.Builder
-	for range n {
-		i, err := rand.Int(rand.Reader, big.NewInt(int64(len(codeAlphabet))))
-		if err != nil {
-			continue // crypto/rand failure: never index with a nil big.Int
-		}
-		b.WriteByte(codeAlphabet[i.Int64()])
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	for i := range b {
+		b[i] = codeAlphabet[int(b[i])%len(codeAlphabet)]
 	}
-	return b.String()
+	return string(b)
 }
 
 func (s *Service) uid(ctx context.Context, userID string) (uint64, error) {
@@ -687,6 +703,9 @@ func (s *Service) invite(w http.ResponseWriter, r *http.Request, cl auth.Claims)
 		api.Error(w, http.StatusNotFound, "not found")
 		return
 	}
+	s.mu.Lock()
+	convoyID, code, convoyName := c.ID, c.JoinCode, c.Name // applyRemote may rewrite *c
+	s.mu.Unlock()
 	// Only accepted friends, never across a block (the POST /v1/eta check).
 	ids := b.UserIDs
 	if pool := s.store.Pool(); pool != nil {
@@ -708,7 +727,10 @@ func (s *Service) invite(w http.ResponseWriter, r *http.Request, cl auth.Claims)
 			}
 		}
 		rows.Close()
-		if err := rows.Err(); err != nil { slog.Warn("rows iteration", "err", err) }
+		if err := rows.Err(); err != nil {
+			api.Error(w, http.StatusInternalServerError, "could not load friends")
+			return
+		}
 	}
 	if len(ids) > 0 && s.push != nil {
 		name := "A friend"
@@ -716,8 +738,8 @@ func (s *Service) invite(w http.ResponseWriter, r *http.Request, cl auth.Claims)
 			name = p.DisplayName
 		}
 		go s.push.Send(context.WithoutCancel(r.Context()), ids, push.Note{Kind: push.ConvoyInvites, Title: "Convoy invite",
-			Body: name + " invited you to " + c.Name + ".", URL: "waypoints://invite/convoy/" + c.JoinCode,
-			ActorID: cl.UserID, Dedupe: "convoy_invite:" + c.ID + ":" + cl.UserID})
+			Body: name + " invited you to " + convoyName + ".", URL: "waypoints://invite/convoy/" + code,
+			ActorID: cl.UserID, Dedupe: "convoy_invite:" + convoyID + ":" + cl.UserID})
 	}
 	w.WriteHeader(http.StatusAccepted)
 }
