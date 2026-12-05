@@ -60,12 +60,32 @@ targets:
       - package: WaypointsKit
         product: WaypointsKit
 
+  # One test per debug screen (PRD 7.5): `make test-ui`.
+  WaypointsUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.waypoints.ios.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Waypoints
+        CODE_SIGN_STYLE: Automatic
+    dependencies:
+      - target: Waypoints
+
 schemes:
   Waypoints:
     build:
       targets:
         Waypoints: all
+        WaypointsUITests: [test]
     run:
       config: Debug
+    test:
+      config: Debug
+      targets:
+        - WaypointsUITests
     archive:
       config: Release

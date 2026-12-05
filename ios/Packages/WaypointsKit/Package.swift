@@ -2,6 +2,7 @@
 // Waypoints client modules. Layout and layer rules: docs/PLAN.md section 4.1.
 // Only W0-A and integration packages edit this file (plan section 4.2).
 
+import Foundation
 import PackageDescription
 
 // Layer 1 libraries any feature may use. Infrastructure clients (Backend, GatewayAPI,
@@ -57,6 +58,14 @@ let shell: Target = .target(
 
 let allTargets = infrastructure + features + [shell]
 
+// Unit tests (PRD 7.5): a module gets a test target when `Tests/<Module>Tests` exists, so test
+// agents add a folder, not a manifest edit. Swift Testing only; `make test-ios` runs them.
+let testTargets: [Target] = allTargets.map(\.name).compactMap { name in
+    guard FileManager.default.fileExists(atPath: Context.packageDirectory + "/Tests/\(name)Tests") else { return nil }
+    let deps: [Target.Dependency] = name == "Core" ? ["Core"] : [.byName(name: name), "Core"]
+    return .testTarget(name: "\(name)Tests", dependencies: deps)
+}
+
 let package = Package(
     name: "WaypointsKit",
     defaultLocalization: "en",
@@ -69,6 +78,6 @@ let package = Package(
         .package(url: "https://github.com/supabase/supabase-swift.git", from: "2.55.0"),
         .package(url: "https://github.com/livekit/client-sdk-swift.git", exact: "2.19.0"),
     ],
-    targets: allTargets,
+    targets: allTargets + testTargets,
     swiftLanguageModes: [.v6]
 )

@@ -26,5 +26,5 @@ public protocol MeetRepository: Sendable {
     func comments(on meet: MeetID) async throws -> [MeetComment]
     @discardableResult func addComment(_ body: String, to meet: MeetID) async throws -> MeetComment
     /// Authors and the meet host may delete; RLS refuses anyone else.
-    func deleteComment(_ id: CommentID) async throws
+    func deleteMeetComment(_ id: CommentID) async throws
 }

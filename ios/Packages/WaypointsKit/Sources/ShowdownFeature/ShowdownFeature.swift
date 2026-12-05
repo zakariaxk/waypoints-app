@@ -188,7 +188,7 @@ struct ShowdownView: View {
             var found: ShowdownPair?
             // Skip pairs with a reported car or owner; a few tries, then the class reads as done.
             for _ in 0..<5 {
-                let p = try await env.showdown.nextPair(in: asked)
+                guard let p = try await env.showdown.nextPair(in: asked) else { break }
                 if !hidden(p.left, in: reported), !hidden(p.right, in: reported) { found = p; break }
             }
             guard asked == cls else { return }

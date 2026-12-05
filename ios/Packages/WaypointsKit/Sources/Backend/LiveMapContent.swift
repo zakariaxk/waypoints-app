@@ -161,7 +161,7 @@ struct LiveMeets: MeetRepository {
         }
     }
 
-    func deleteComment(_ id: CommentID) async throws {
+    func deleteMeetComment(_ id: CommentID) async throws {
         try await ctx.run { _ = try await ctx.table("meet_comments").delete(returning: .minimal).eq("id", value: id.key).execute() }
     }
 }

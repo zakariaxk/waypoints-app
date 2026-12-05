@@ -262,20 +262,9 @@ actor LiveAuth: AuthService {
 
     private nonisolated static func accountFlags(ctx: BackendContext, id: UUID) async throws -> (acceptedTerms: Bool, suspended: Bool) {
         struct Flags: Decodable, Sendable { let acceptedTermsAt: Date?; let suspendedAt: Date? }
-        struct TermsRow: Decodable, Sendable { let acceptedTermsAt: Date? }
-        do {
-            let row: Flags = try await ctx.table("profiles").select("accepted_terms_at,suspended_at")
-                .eq("user_id", value: id).single().execute().value
-            return (row.acceptedTermsAt.map { $0 >= Terms.effectiveAt } ?? false, row.suspendedAt != nil)
-        } catch {
-            // A database without the W7-1 migration has no `suspended_at` column yet.
-            if let row: TermsRow? = try? await ctx.table("profiles").select("accepted_terms_at")
-                .eq("user_id", value: id).single().execute().value {
-                return (row.acceptedTermsAt.map { $0 >= Terms.effectiveAt } ?? false, false)
-            }
-            // Both reads failed: report the error, never "not suspended" by accident.
-            throw error
-        }
+        let row: Flags = try await ctx.table("profiles").select("accepted_terms_at,suspended_at")
+            .eq("user_id", value: id).single().execute().value
+        return (row.acceptedTermsAt.map { $0 >= Terms.effectiveAt } ?? false, row.suspendedAt != nil)
     }
 
     private nonisolated static func deleteAccountRow(ctx: BackendContext) async throws {

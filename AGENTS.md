@@ -39,7 +39,7 @@ The four habits below are adapted from [forrestchang/andrej-karpathy-skills](htt
 
 - Batch independent reads, searches, and commands in one step. Do not re-read files you already have.
 - Do not narrate plans, write summaries of summaries, or create planning or report documents. The PRD row and the commit message are the record.
-- One iOS build at a time on this machine (it shares one DerivedData). Finish your edits, then build once; do not build after every edit.
+- One iOS build or simulator run at a time on this machine (8 GB, shared DerivedData under `~/Library/Developer/Xcode/DerivedData/Waypoints*`). Every make target that builds holds `tools/dev/lock.sh`; parallel agents queue there. Finish your edits, then build once.
 - Subagents: give each a disjoint set of files, tell it not to build or commit unless it is the only one running, and ask for a short list of changes back.
 
 ## Source of truth
@@ -53,7 +53,7 @@ If the PRD, the plan, and the code disagree, the higher one wins; fix the lower 
 
 - Everything commits straight to `main` and is pushed. No branches, no pull requests, no worktrees left behind, ever. Do not suggest them.
 - Commit each piece of work as soon as it builds. Small commits, pushed immediately.
-- Before committing: `git pull --rebase`, then `make build` (exit 0, no warnings in files you touched). That is the only gate. There are no test targets.
+- Before committing: `git pull --rebase`, then `make build` (exit 0, no warnings in files you touched) and the tests for what you touched (`make test-go`, `make test-ios ONLY=<Module>Tests`, `make test-ui`). `make test` is the full gate (PRD 7.5). A fix lands with the test that would have caught it.
 - Commit messages start with the work package id: `W1-5: map markers and clustering`.
 - No attribution trailers, no "generated with" lines. The owner is the sole author.
 - Never edit an existing migration; add a new timestamped one.
@@ -75,6 +75,7 @@ If the PRD, the plan, and the code disagree, the higher one wins; fix the lower 
 make build          # the gate: go build and vet, xcodegen, xcodebuild for the simulator
 make check-rt       # gateway behaviour against a throwaway bench gateway; PASS or FAIL per scenario
 make check-db       # access rules in supabase/checks.sql (needs the local stack: make dev)
+make test           # test-go, test-ios, test-ui, test-site (PRD 7.5); make cover for coverage
 make shot NAME=<n> ARGS="-wp-preview -wp-open waypoints://debug/<screen>"   # .build/shots/<n>.png
 make screenshots    # the App Store set
 python3 tools/l10n/extract.py   # regenerate String Catalogs

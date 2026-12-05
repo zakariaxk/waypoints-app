@@ -43,3 +43,4 @@ supabase/.temp/
 # Throwaway dev probe (never committed)
 server/cmd/wsprobe/
 tools/catalog/catalog
+tools/guides/guides

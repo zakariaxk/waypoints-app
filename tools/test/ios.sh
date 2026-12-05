@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# `make test-ios` (PRD 7.5): builds every WaypointsKit test bundle, then runs each one with
+# xctest inside the simulator. Spawning xctest directly skips xcodebuild's test runner, which
+# stalls for tens of minutes on this 8 GB machine. ONLY=<Module>Tests runs one bundle.
+# Coverage profiles land in $TEST_DERIVED/coverage for `make cover`.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+: "${TEST_DERIVED:?}" "${SIMULATOR:=iPhone 16}"
+PLATFORM=/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer
+PRODUCTS="$TEST_DERIVED/Build/Products/Debug-iphonesimulator"
+PROFILES="$TEST_DERIVED/coverage"
+
+echo "==> build-for-testing"
+(cd ios/Packages/WaypointsKit && xcodebuild build-for-testing -scheme WaypointsKit \
+  -destination "platform=iOS Simulator,name=$SIMULATOR" -derivedDataPath "$TEST_DERIVED" \
+  -skipPackagePluginValidation -enableCodeCoverage YES -quiet)
+
+xcrun simctl boot "$SIMULATOR" 2>/dev/null || true
+xcrun simctl bootstatus "$SIMULATOR" -b >/dev/null
+rm -rf "$PROFILES" && mkdir -p "$PROFILES" .build/results
+export SIMCTL_CHILD_DYLD_FRAMEWORK_PATH="$PRODUCTS:$PRODUCTS/PackageFrameworks:$PLATFORM/Library/Frameworks"
+export SIMCTL_CHILD_DYLD_LIBRARY_PATH="$PRODUCTS:$PLATFORM/usr/lib"
+export SIMCTL_CHILD_LLVM_PROFILE_FILE="$PROFILES/%p.profraw"
+
+failed=()
+for bundle in "$PRODUCTS"/*Tests.xctest; do
+  name=$(basename "$bundle" .xctest)
+  [ -n "${ONLY:-}" ] && [ "$name" != "$ONLY" ] && continue
+  log=".build/results/$name.log"
+  status=0
+  xcrun simctl spawn "$SIMULATOR" "$PLATFORM/Library/Xcode/Agents/xctest" "$bundle" >"$log" 2>&1 || status=$?
+  if [ "$status" -ne 0 ] || grep -qE '✘|error:|Fatal error' "$log"; then
+    failed+=("$name"); echo "FAIL $name"; grep -E '✘|error:|Fatal error|Expectation failed' "$log" | head -40
+  else
+    echo "PASS $name ($(grep -oE 'Test run with [0-9]+ tests?' "$log" | grep -oE '[0-9]+' || echo 0) tests)"
+  fi
+done
+[ ${#failed[@]} -eq 0 ] || { echo "test-ios: ${#failed[@]} bundle(s) failed: ${failed[*]}"; exit 1; }
+echo "test-ios: all bundles passed"

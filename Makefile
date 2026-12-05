@@ -13,19 +13,30 @@
 #   make check-rt             server/cmd/rtdebug against a throwaway bench gateway
 #   make shot NAME= ARGS=     launch in the simulator with ARGS and save .build/shots/NAME.png
 #   make drive ROUTE=         feed the simulator a moving location along tools/dev/routes/ROUTE.txt
+#
+# Tests (PRD 7.5). `make test` is the gate together with `make build`:
+#   make test-go     go test -race in every Go module
+#   make test-ios    Swift Testing suites in ios/Packages/WaypointsKit/Tests on the simulator
+#   make test-ui     XCUITest: every debug screen opens; screenshots to .build/ui-shots
+#   make test-site   site/ pages: links, assets, required markup
+#   make cover       coverage for Go and Swift into .build/coverage
 
 SHELL := /bin/bash
 .SHELLFLAGS := -eu -o pipefail -c
 
-GO_MODULES   := server tools/catalog
-DERIVED_DATA := $(CURDIR)/.build/DerivedData
+GO_MODULES   := server tools/catalog tools/guides
+# Under ~/Library, not ~/Documents: the simulator cannot load test bundles from a privacy-protected
+# folder. The app and the package tests build into separate trees sharing one package checkout.
+DERIVED_DATA := $(HOME)/Library/Developer/Xcode/DerivedData/Waypoints
+TEST_DERIVED := $(HOME)/Library/Developer/Xcode/DerivedData/Waypoints-tests
+PACKAGES     := $(HOME)/Library/Developer/Xcode/DerivedData/Waypoints-packages
 DESTINATION  := generic/platform=iOS Simulator
 SIMULATOR    ?= iPhone 16
 BUNDLE_ID    := app.waypoints.ios
 CONFIG       := ios/App/Config.xcconfig
 CATALOG      := ios/App/Resources/catalog.sqlite.lzfse
 
-.PHONY: build go ios generate run proto clean bench-local bench-cluster bench-matrix bench-delta dev dev-install check-db check-rt shot drive
+.PHONY: build go ios generate run proto clean bench-local bench-cluster bench-matrix bench-delta dev dev-install check-db check-rt shot drive test test-go test-ios test-ui test-site cover packages
 
 build: go ios
 
@@ -48,19 +59,60 @@ $(CATALOG):
 	@echo "==> catalog snapshot"
 	@cd tools/catalog && go run . -cache .cache -out '$(CURDIR)/$(CATALOG)'
 
-generate: $(CONFIG) $(CATALOG)
+# Both DerivedData trees share one package checkout through a SourcePackages symlink.
+packages:
+	@mkdir -p '$(PACKAGES)'
+	@for d in '$(DERIVED_DATA)' '$(TEST_DERIVED)'; do mkdir -p "$$d"; \
+		[ -L "$$d/SourcePackages" ] || { rm -rf "$$d/SourcePackages"; ln -s '$(PACKAGES)' "$$d/SourcePackages"; }; done
+
+generate: $(CONFIG) $(CATALOG) packages
 	@echo "==> xcodegen generate"
 	@cd ios && xcodegen generate --quiet
 
 # Swift 6 language mode turns concurrency diagnostics into errors in every target.
 ios: generate
 	@echo "==> xcodebuild ($(DESTINATION))"
-	@cd ios && xcodebuild -project Waypoints.xcodeproj -scheme Waypoints \
+	@cd ios && ../tools/dev/lock.sh xcodebuild -project Waypoints.xcodeproj -scheme Waypoints \
 		-destination '$(DESTINATION)' -derivedDataPath '$(DERIVED_DATA)' \
 		-skipPackagePluginValidation -quiet build
 
+TEST_DEST   := platform=iOS Simulator,name=$(SIMULATOR)
+RESULTS     := $(CURDIR)/.build/results
+export DERIVED_DATA PACKAGES
+
+test: test-go test-ios test-ui test-site
+
+test-go:
+	@for dir in $(GO_MODULES); do \
+		echo "==> go test -race in $$dir"; \
+		(cd $$dir && go test -race -count=1 ./...); \
+	done
+
+test-ios: generate
+	TEST_DERIVED='$(TEST_DERIVED)' SIMULATOR='$(SIMULATOR)' ONLY='$(ONLY)' tools/dev/lock.sh tools/test/ios.sh
+
+test-ui: generate
+	@echo "==> UI tests ($(TEST_DEST))"
+	@rm -rf '$(RESULTS)/ui.xcresult' .build/ui-shots; mkdir -p '$(RESULTS)' .build/ui-shots
+	@cd ios && ../tools/dev/lock.sh xcodebuild test -project Waypoints.xcodeproj -scheme Waypoints \
+		-destination '$(TEST_DEST)' -derivedDataPath '$(DERIVED_DATA)' -skipPackagePluginValidation \
+		-resultBundlePath '$(RESULTS)/ui.xcresult' -quiet $(if $(ONLY),-only-testing:$(ONLY)) || status=$$?; \
+		xcrun xcresulttool export attachments --path '$(RESULTS)/ui.xcresult' --output-path '$(CURDIR)/.build/ui-shots' >/dev/null 2>&1 || true; \
+		python3 '$(CURDIR)/tools/test/name-shots.py' '$(CURDIR)/.build/ui-shots'; exit $${status:-0}
+
+test-site:
+	python3 tools/test/site.py
+
+cover:
+	@mkdir -p .build/coverage
+	@for dir in $(GO_MODULES); do \
+		(cd $$dir && go test -count=1 -coverprofile='$(CURDIR)/.build/coverage/'$$(basename $$dir).out ./... >/dev/null && \
+		go tool cover -func='$(CURDIR)/.build/coverage/'$$(basename $$dir).out | tail -1 | sed "s|^|$$dir |"); \
+	done
+	@TEST_DERIVED='$(TEST_DERIVED)' tools/test/ios-cover.sh | tee .build/coverage/ios.txt
+
 run: generate
-	@cd ios && xcodebuild -project Waypoints.xcodeproj -scheme Waypoints \
+	@cd ios && ../tools/dev/lock.sh xcodebuild -project Waypoints.xcodeproj -scheme Waypoints \
 		-destination 'platform=iOS Simulator,name=$(SIMULATOR)' -derivedDataPath '$(DERIVED_DATA)' -quiet build
 	@xcrun simctl boot '$(SIMULATOR)' 2>/dev/null || true
 	@open -a Simulator
@@ -101,7 +153,7 @@ archive: generate
 	@echo "==> $(ARCHIVE)"
 
 screenshots:
-	tools/screenshots/shots.sh
+	tools/dev/lock.sh tools/screenshots/shots.sh
 
 # Optional knobs for the harness scripts (empty means the script's default).
 export SPEED INTERVAL WAIT BUILD LOCATION TICK
@@ -119,10 +171,10 @@ check-rt:
 	ARGS='$(ARGS)' tools/dev/check-rt.sh
 
 shot:
-	NAME='$(NAME)' ARGS='$(ARGS)' SIMULATOR='$(SIMULATOR)' BUNDLE_ID='$(BUNDLE_ID)' DERIVED_DATA='$(DERIVED_DATA)' tools/dev/shot.sh
+	NAME='$(NAME)' ARGS='$(ARGS)' SIMULATOR='$(SIMULATOR)' BUNDLE_ID='$(BUNDLE_ID)' DERIVED_DATA='$(DERIVED_DATA)' tools/dev/lock.sh tools/dev/shot.sh
 
 drive:
 	ROUTE='$(ROUTE)' SIMULATOR='$(SIMULATOR)' BUNDLE_ID='$(BUNDLE_ID)' tools/dev/drive.sh
 
 clean:
-	rm -rf '$(DERIVED_DATA)' ios/Waypoints.xcodeproj
+	rm -rf '$(DERIVED_DATA)' '$(TEST_DERIVED)' ios/Waypoints.xcodeproj

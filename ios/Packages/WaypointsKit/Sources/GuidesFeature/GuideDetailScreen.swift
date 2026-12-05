@@ -206,7 +206,7 @@ struct GuideDetailScreen: View {
     /// opened for, or a small picker when the match is ambiguous.
     private func logTapped(_ guide: Guide) {
         let matches = cars.filter { $0.make == guide.make }
-            .filter { guide.model.map { $0.model.localizedCaseInsensitiveContains($1) } ?? true }
+            .filter { car in guide.model.map { car.model.localizedCaseInsensitiveContains($0) } ?? true }
         if let contextCarID { Task { await log(guide, to: contextCarID) } }
         else if matches.count == 1 { Task { await log(guide, to: matches[0].id) } }
         else {

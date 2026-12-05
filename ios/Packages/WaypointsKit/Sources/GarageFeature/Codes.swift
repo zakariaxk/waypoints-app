@@ -364,7 +364,7 @@ enum GarageShare {
 // MARK: GAR-23 Share car
 
 /// The card a single car shares as: lead photo or the painted silhouette, the title, mods count, handle.
-struct CarCard: View {
+struct CarShareCard: View {
     let car: Car
     let photo: UIImage?
     let handle: String?
@@ -408,7 +408,7 @@ enum CarShare {
     static func render(car: Car, photoURL: URL?, handle: String?, silhouette: String, scale: CGFloat) async -> UIImage? {
         var photo: UIImage?
         if let photoURL, let loaded = try? await URLSession.shared.data(from: photoURL) { photo = UIImage(data: loaded.0) }
-        let renderer = ImageRenderer(content: CarCard(car: car, photo: photo, handle: handle, silhouette: silhouette)
+        let renderer = ImageRenderer(content: CarShareCard(car: car, photo: photo, handle: handle, silhouette: silhouette)
             .environment(\.colorScheme, .dark))
         renderer.scale = scale
         return renderer.uiImage

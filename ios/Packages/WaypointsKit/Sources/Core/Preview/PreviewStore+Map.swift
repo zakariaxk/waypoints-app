@@ -94,7 +94,7 @@ extension PreviewStore: MeetRepository {
         meetComments.append(comment)
         return comment
     }
-    public func deleteComment(_ id: CommentID) async throws {
+    public func deleteMeetComment(_ id: CommentID) async throws {
         guard let i = meetComments.firstIndex(where: { $0.id == id }) else { throw WaypointsError.notFound }
         let me = try me()
         guard meetComments[i].authorID == me || meets[meetComments[i].meetID]?.hostID == me else {

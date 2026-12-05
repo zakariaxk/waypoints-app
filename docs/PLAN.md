@@ -42,7 +42,7 @@ Written 2026-11-09. Facts marked *(verify)* came from research that could not be
 | Voice | LiveKit Cloud free plan | An SFU is required for Discord-style channels; a mesh tops out near 5 peers. |
 | Theme | Dark only | Section 9.1. |
 | Monetization | None | Out of scope, and "no pay-to-win" is a stated advantage over the reference competitor. |
-| Workflow | Everything commits to `main`. No branches, PRs, or test targets. Gate: `make build` exits 0. | Owner's rule. |
+| Workflow | Everything commits to `main`. No branches or PRs. Gate: `make build` and `make test` exit 0 (PRD 7.5). | Owner's rule. |
 
 ---
 
@@ -1422,7 +1422,7 @@ Rules for every package:
 - Edit only files under "Owns". Reading anything is fine.
 - Build against `Core` protocols and `PreviewEnvironment`; never import another feature.
 - Done means: `make build` exits 0 with zero warnings in owned code; the acceptance list is demonstrated (in the simulator for iOS work, by running the binary for Go work); committed to `main` with a message starting with the package id.
-- No test targets. Verification is by running.
+- Tests per PRD 7.5. Verification is by running them.
 - If a contract in section 4.3, 5, or 6 is wrong or missing something, do not work around it locally: make the smallest change to the contract, note it in the commit message under "Contract change:", and update this document in the same commit.
 
 `make build` runs: `go build ./... && go vet ./...` in `server/` and `tools/catalog/`; `xcodegen generate` in `ios/`; `xcodebuild -scheme Waypoints -destination 'generic/platform=iOS Simulator' build` with warnings as errors for Swift concurrency diagnostics.
@@ -1650,7 +1650,7 @@ Optional later: request the CarPlay navigation entitlement from Apple; buy a dom
 | True hazard-avoiding routing | Same limit. We score Apple's alternates and say so. |
 | Redis, Kafka, JetStream, a service mesh, Kubernetes | Nothing in the design needs them. One binary, optional NATS. |
 | Server-side location history | Privacy position: the server does not keep tracks. |
-| Automated test suites and CI | Owner's rule for now. Acceptance is by running; checks that matter (RLS, reference cars, benchmarks) are scripts and debug screens. |
+| CI | Owner's rule. Tests run locally through `make test` (PRD 7.5). |
 | Analytics and crash SDKs | Third-party tracking contradicts the privacy position. MetricKit only. |
 | Web client, admin dashboard | Reports are reviewed in the Supabase table view until volume justifies more. |
 

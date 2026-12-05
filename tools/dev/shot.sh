@@ -16,7 +16,7 @@ NAME=${NAME:?NAME is required, for example make shot NAME=map ARGS="-wp-preview"
 ARGS=${ARGS:-}
 SIMULATOR=${SIMULATOR:-iPhone 16}
 BUNDLE_ID=${BUNDLE_ID:-app.waypoints.ios}
-DERIVED_DATA=${DERIVED_DATA:-$PWD/.build/DerivedData}
+DERIVED_DATA=${DERIVED_DATA:-$HOME/Library/Developer/Xcode/DerivedData/Waypoints}
 WAIT=${WAIT:-6}
 LOCATION=${LOCATION:-39.9387,-75.0230}
 APP="$DERIVED_DATA/Build/Products/Debug-iphonesimulator/Waypoints.app"

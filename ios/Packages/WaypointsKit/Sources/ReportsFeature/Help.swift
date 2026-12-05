@@ -48,7 +48,7 @@ struct HelpLayer: MapLayerProvider {
                 let hidden = (try? await env.safety.reportedTargets()) ?? []
                 c.yield(requests.filter { r in
                     r.isMine || (!hidden.contains(ContentRef.help(r.id))
-                        && !r.requesterID.map({ hidden.contains(.user($0)) }).contains(true))
+                        && r.requesterID.map({ hidden.contains(.user($0)) }) != true)
                 }.map { r in
                     MapItem(id: r.id.description, coordinate: r.coordinate, glyph: .help, tint: .brake,
                             title: HelpText.who(r), priority: 10)
@@ -112,7 +112,7 @@ struct HelpSectionView: View {
                 let hidden = (try? await env.safety.reportedTargets()) ?? []
                 requests = list.filter { r in
                     r.isMine || (!hidden.contains(ContentRef.help(r.id))
-                        && !r.requesterID.map({ hidden.contains(.user($0)) }).contains(true))
+                        && r.requesterID.map({ hidden.contains(.user($0)) }) != true)
                 }
             }
         }

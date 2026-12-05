@@ -15,7 +15,7 @@ Written 2026-11-13 against commit `80823e1`. Facts marked *(verify)* could not b
 4. Requirements by area
 5. Requirements that cut across areas
 6. What this document adds to the plan
-7. Verification without a test suite
+7. Verification and tests
 8. Roadmap and work packages (waves 6 to 10)
 9. Owner's actions
 10. Free-tier ceilings
@@ -172,7 +172,7 @@ Before adding anything, answer: would the app be worse without it, for a person 
 - No new dependency without a row in plan 4.4. No new Swift module unless a package in section 8 says so.
 - No abstraction with one caller. No option, toggle, or setting that is not a requirement here.
 - No framework for feature flags, theming, analytics, experiments, or dependency injection beyond `AppEnvironment`.
-- No test target, CI pipeline, or branch workflow (owner's rule). Proof is by running.
+- No CI pipeline or branch workflow (owner's rule). Logic is covered by tests (section 7.5); `make test` runs them on this machine.
 - A second way to do something that already works is a bug.
 
 ### 2.4 Workflow
@@ -845,9 +845,9 @@ Everything below passed both tests in section 2. Each reuses what is already bui
 
 ---
 
-## 7. Verification without a test suite
+## 7. Verification and tests
 
-There are no test targets. A requirement is Verified when an agent has run something and read the result. Wave 6 starts by building the tools that make that possible.
+A requirement is Verified when an agent has run something and read the result: a test that would fail if it broke (section 7.5), a script, or a screenshot. Owner's decision 2026-12-04: the codebase gets an exhaustive test suite, and nothing new lands without one.
 
 ### 7.1 The harness (built by W6-A)
 
@@ -882,9 +882,22 @@ For each capture, the agent checks, in order: the layout matches the plan's entr
 
 ### 7.4 Done
 
-A package is done when `make build` exits 0 with no warnings in the files it owns, its requirements are Verified or their rows say exactly what is left, the plan is updated where a contract changed, and it is committed to `main`.
+A package is done when `make build` and `make test` exit 0 with no warnings in the files it owns, its requirements are Verified or their rows say exactly what is left, the plan is updated where a contract changed, and it is committed to `main`.
 
 ---
+
+### 7.5 Tests (wave T, 2026-12-04)
+
+| Command | What it runs |
+|---|---|
+| `make test-go` | `go test -race` in `server`, `tools/catalog`, `tools/guides`. Table tests per package; the privacy rules of section 2.1 have their own tests in `internal/privacy` and `internal/ws`. |
+| `make test-ios` | Swift Testing suites in `ios/Packages/WaypointsKit/Tests/<Module>Tests` (a folder is enough; `Package.swift` adds the target). `tools/test/ios.sh` builds for testing and runs each bundle with `xctest` in the simulator. `ONLY=<Module>Tests` runs one. |
+| `make test-ui` | `ios/UITests`: XCUITest opens every debug screen on preview data, asserts it renders and stays up, and exports one screenshot per screen to `.build/ui-shots/`. Screen-specific tests assert their controls by accessibility identifier. |
+| `make test-site` | `tools/test/site.py`: markup, links, and assets of every page in `site/`. |
+| `make check-db` | `supabase/checks.sql` against the local stack; every RLS policy and RPC has a check. |
+| `make cover` | Line coverage: Go per module, Swift per source file, into `.build/coverage/`. Targets: Go `internal/` 85%, Swift non-view logic 80%. |
+
+Rules: a bug fix lands with the test that would have caught it. Tests use the real types and `PreviewEnvironment`; no mocking library. Builds and simulator runs go through `tools/dev/lock.sh` (one at a time; the machine has 8 GB of memory).
 
 ## 8. Roadmap and work packages
 

@@ -17,7 +17,7 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
 BUNDLE_ID=app.waypoints.ios
-DERIVED="$ROOT/.build/DerivedData"
+DERIVED="${DERIVED_DATA:-$HOME/Library/Developer/Xcode/DerivedData/Waypoints}"
 OUT="$ROOT/.build/screenshots"
 SETTLE="${SETTLE:-6}"
 

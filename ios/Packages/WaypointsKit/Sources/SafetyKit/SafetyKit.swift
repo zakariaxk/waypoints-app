@@ -61,9 +61,8 @@ actor LiveSafetyService: SafetyService {
         owner = user
         // Publish only real state: a failed load leaves blocked/reported empty, and
         // yielding that would unhide content the user asked not to see.
-        if user == nil || (try? await load()) != nil {
-            publish()
-        }
+        let loadedOK = user == nil ? true : (try? await load()) != nil
+        if loadedOK { publish() }
     }
 
     private func request(_ method: String, _ path: String, query: [URLQueryItem] = [], body: Data? = nil,
