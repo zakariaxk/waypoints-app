@@ -44,3 +44,6 @@ supabase/.temp/
 server/cmd/wsprobe/
 tools/catalog/catalog
 tools/guides/guides
+/server/loadgen
+/server/rtdebug
+/server/gateway

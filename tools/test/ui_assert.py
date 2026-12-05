@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Asserts one screen's accessibility tree (.build/ui-shots/<name>.json) against tools/test/screens.json.
+"""Asserts one screen's accessibility tree (.build/ui-shots/<name>.json) against tools/test/screens/*.json.
 
 Spec keys per screen (all optional):
   open      debug route if it differs from the name, e.g. "feed/empty"
@@ -12,10 +12,10 @@ Global rules for every screen (PLAN 9.11, 9.10, 9.12, PRD 2.1 rule 8):
   the app is still running; every button has a label; no banned copy, exclamation marks,
   unformatted format specifiers, raw localization keys, or placeholder people/cars.
 """
-import json, os, re, sys
+import glob, json, os, re, sys
 
 name, alive = sys.argv[1], sys.argv[2] == "1"
-spec = json.load(open("tools/test/screens.json"))[name]
+spec = {k: v for f in glob.glob("tools/test/screens/*.json") for k, v in json.load(open(f)).items()}[name]
 path = f".build/ui-shots/{name}.json"
 problems = []
 if not alive:

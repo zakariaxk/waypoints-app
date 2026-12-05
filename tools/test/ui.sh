@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# `make test-ui` (PRD 7.5): every screen in tools/test/screens.json opens on preview data,
+# `make test-ui` (PRD 7.5): every screen in tools/test/screens/*.json opens on preview data,
 # stays up, and its accessibility tree passes tools/test/ui_assert.py. One screenshot and one
 # tree per screen land in .build/ui-shots/. ONLY=name[,name] runs a subset. BUILD=0 reuses the app.
 # (xcodebuild's XCUITest runner never starts on this 8 GB machine, so the app dumps its own tree.)
@@ -27,11 +27,11 @@ xcrun simctl location "$SIMULATOR" set "${LOCATION:-39.9387,-75.0230}" >/dev/nul
 TMP="$(xcrun simctl get_app_container "$SIMULATOR" "$BUNDLE_ID" data)/tmp"
 mkdir -p "$OUT"
 
-names=$(python3 -c 'import json,os;s=json.load(open("tools/test/screens.json"));o=os.environ.get("ONLY","");print("\n".join(n for n in s if not o or n in o.split(",")))')
+names=$(python3 -c 'import json,os,glob;s={k:v for f in sorted(glob.glob("tools/test/screens/*.json")) for k,v in json.load(open(f)).items()};o=os.environ.get("ONLY","");print("\n".join(n for n in s if not o or n in o.split(",")))')
 fails=0
 for name in $names; do
-  args=$(python3 -c 'import json,sys;s=json.load(open("tools/test/screens.json"))[sys.argv[1]];print(" ".join(s.get("args",[])))' "$name")
-  route=$(python3 -c 'import json,sys;s=json.load(open("tools/test/screens.json"))[sys.argv[1]];print(s.get("open",sys.argv[1]))' "$name")
+  args=$(python3 -c 'import json,sys,glob;s={k:v for f in glob.glob("tools/test/screens/*.json") for k,v in json.load(open(f)).items()}[sys.argv[1]];print(" ".join(s.get("args",[])))' "$name")
+  route=$(python3 -c 'import json,sys,glob;s={k:v for f in glob.glob("tools/test/screens/*.json") for k,v in json.load(open(f)).items()}[sys.argv[1]];print(s.get("open",sys.argv[1]))' "$name")
   xcrun simctl terminate "$SIMULATOR" "$BUNDLE_ID" >/dev/null 2>&1 || true
   for _ in 1 2 3 4 5 6 7 8 9 10; do
     xcrun simctl spawn "$SIMULATOR" launchctl list 2>/dev/null | grep -q "$BUNDLE_ID" || break
