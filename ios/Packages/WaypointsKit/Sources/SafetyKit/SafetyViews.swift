@@ -16,6 +16,8 @@ public struct ReportSheet: View {
     @State private var sending = false
     @State private var error: String?
     @State private var done = false
+    /// The report went through; a retry after a failed block does not file it twice.
+    @State private var reported = false
     @State private var failed = 0
 
     /// `blockUser` is the author to offer blocking; `nil` hides the switch.
@@ -44,7 +46,7 @@ public struct ReportSheet: View {
                                 reason = value
                                 if value == .harassment, blockUser != nil { alsoBlock = true }
                             } label: {
-                                Row(Text(title, bundle: .module), trailing: {
+                                Row(Text(title, bundle: .module), leading: {
                                     Image(systemName: reason == value ? "largecircle.fill.circle" : "circle")
                                         .foregroundStyle(reason == value ? Color.sodium : Color.gravel)
                                         .accessibilityHidden(true)
@@ -57,7 +59,7 @@ public struct ReportSheet: View {
                             .padding(.horizontal, Space.margin).padding(.top, Space.s16)
                         if blockUser != nil {
                             Row(handle.map { Text("Also block @\($0)", bundle: .module) } ?? Text("Also block this person", bundle: .module), showsDivider: false, trailing: {
-                                Toggle("", isOn: $alsoBlock).labelsHidden().tint(.sodium)
+                                Toggle(isOn: $alsoBlock) { Text("Also block", bundle: .module) }.labelsHidden().tint(.sodium)
                             })
                         }
                     }
@@ -89,7 +91,10 @@ public struct ReportSheet: View {
         error = nil
         Task {
             do {
-                try await safety.report(target, reason: reason, note: note.isEmpty ? nil : note)
+                if !reported {
+                    try await safety.report(target, reason: reason, note: note.isEmpty ? nil : note)
+                    reported = true
+                }
                 if alsoBlock, let blockUser { try await safety.block(blockUser) }
                 done = true
             } catch WaypointsError.rateLimited {

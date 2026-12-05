@@ -57,7 +57,7 @@ public enum PushKitBridge: FeatureModule {
                                     withCompletionHandler completionHandler: @escaping () -> Void) {
             let raw = response.notification.request.content.userInfo["url"] as? String
             completionHandler()
-            guard let raw, let url = URL(string: raw), let route = ActivityLink.route(from: url) else { return }
+            guard let raw, let url = URL(string: raw), let route = Route(url: url, host: Route.linkHost) else { return }
             Task { @MainActor in PushKitBridge.env?.router.open(route) }
         }
     }

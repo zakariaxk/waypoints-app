@@ -31,7 +31,7 @@ final class ActivityModel {
     }
 
     func open(_ item: ActivityItem) {
-        guard let url = item.subjectURL, let route = ActivityLink.route(from: url) else { return }
+        guard let url = item.subjectURL, let route = Route(url: url, host: Route.linkHost) else { return }
         env.router.open(route)
     }
 }
@@ -123,12 +123,4 @@ private struct ActivityRow: View {
         case .other: "bell"
         }
     }
-}
-
-/// The `waypoints://` (and universal-link) paths the gateway and triggers write (plan 10.10,
-/// X3). Parsed by Core's `Route(url:host:)`, the same parser `AppShell`'s `DeepLink` uses, so
-/// every route a link can open (help, meet, profile, post, listing, team, thread, channel,
-/// invites) opens from Activity too.
-enum ActivityLink {
-    static func route(from url: URL) -> Route? { Route(url: url, host: Route.linkHost) }
 }

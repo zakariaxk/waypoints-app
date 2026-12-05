@@ -31,10 +31,31 @@ enum VoiceRoom: Hashable, Sendable {
 }
 
 struct Speaker: Identifiable, Hashable {
+    /// "me" for the local participant, else the LiveKit identity.
     var id: String
     var name: String
     var speaking: Bool
     var muted: Bool
+}
+
+/// What the session does with each connection-state sample (T3: "Reconnecting" for up to 15 s, then leave).
+enum VoiceLink: Equatable {
+    case connected, reconnecting, disconnected, connecting
+
+    enum Step: Equatable { case live, reconnecting(since: Date), close(lost: Bool), wait }
+
+    static let reconnectWindow: TimeInterval = 15
+
+    func step(lostSince: Date?, now: Date) -> Step {
+        switch self {
+        case .connected: return .live
+        case .reconnecting:
+            let since = lostSince ?? now
+            return now.timeIntervalSince(since) > Self.reconnectWindow ? .close(lost: true) : .reconnecting(since: since)
+        case .disconnected: return .close(lost: lostSince != nil)
+        case .connecting: return .wait
+        }
+    }
 }
 
 @MainActor
@@ -47,6 +68,9 @@ final class VoiceSession {
     var title = ""
     var muted = true
     var speakers: [Speaker] = []
+    /// Avatar URLs by speaker id, resolved once per identity.
+    var avatars: [String: URL] = [:]
+    @ObservationIgnored private var resolved: Set<String> = []
     var micDenied = false
     var toast: ToastMessage?
     /// Bumped when the session ends on its own (room closed, convoy ended, connection lost); the sheet dismisses.
@@ -137,23 +161,47 @@ final class VoiceSession {
         let local = room.localParticipant
         list.append(Speaker(id: "me", name: String(localized: "You", bundle: .module), speaking: local.isSpeaking, muted: muted))
         for (sid, p) in room.remoteParticipants {
-            list.append(Speaker(id: p.identity?.stringValue ?? sid.stringValue, name: p.name ?? "Driver",
+            list.append(Speaker(id: p.identity?.stringValue ?? sid.stringValue, name: p.name ?? String(localized: "Driver", bundle: .module),
                                 speaking: p.isSpeaking, muted: !p.isMicrophoneEnabled()))
         }
         speakers = list
-        switch room.connectionState {
-        case .connected:
+        resolveAvatars(list.map(\.id).filter { $0 != "me" }, me: local.identity?.stringValue)
+        let link: VoiceLink = switch room.connectionState {
+        case .connected: .connected
+        case .reconnecting: .reconnecting
+        case .disconnected: .disconnected
+        default: .connecting
+        }
+        switch link.step(lostSince: lostSince, now: .now) {
+        case .live:
             phase = .live
             lostSince = nil
-        case .reconnecting:
+        case let .reconnecting(since):
             phase = .reconnecting
-            lostSince = lostSince ?? .now
-            if let since = lostSince, Date.now.timeIntervalSince(since) > 15 { Task { await close(lost: true) } }
-        case .disconnected:
-            let wasLost = lostSince != nil
-            Task { await close(lost: wasLost) }
-        default:
+            lostSince = since
+        case let .close(lost):
+            Task { await close(lost: lost) }
+        case .wait:
             break
+        }
+    }
+
+    /// A channel identity is the user id; a convoy identity is the realtime uid (server/internal/voice).
+    private func resolveAvatars(_ ids: [String], me: String?) {
+        let fresh = (ids + [me].compactMap { $0 }).filter { !resolved.contains($0) }
+        guard !fresh.isEmpty, let current else { return }
+        resolved.formUnion(fresh)
+        let env = self.env
+        Task { [weak self] in
+            for id in fresh {
+                var profile: Profile?
+                switch current {
+                case .channel: if let user = UserID(string: id) { profile = try? await env.profiles.profile(user) }
+                case .convoy: if let uid = RealtimeUID(id) { profile = try? await env.profiles.profile(uid: uid) }
+                }
+                guard let path = profile?.avatarPath else { continue }
+                self?.avatars[id == me ? "me" : id] = env.media.publicURL(bucket: .avatars, path: path)
+            }
         }
     }
 
@@ -199,7 +247,10 @@ final class VoiceSession {
         if let room { await room.disconnect() }
         room = nil
         speakers = []
-        if phase != .idle, case .failed = phase {} else { phase = .idle }
+        avatars = [:]
+        resolved = []
+        // A failure stays on screen until the sheet closes or the next join.
+        if case .failed = phase {} else { phase = .idle }
     }
 }
 
@@ -208,8 +259,9 @@ struct VoiceSheet: View {
     let room: VoiceRoom
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
-    @State private var detent: PresentationDetent = .height(320)
-    /// The collapsed strip (plan T3: 44 pt).
+    @State private var detent = Self.fullDetent
+    /// Plan T3: a 320 pt sheet that collapses to a 44 pt strip.
+    private static let fullDetent = PresentationDetent.height(320)
     private let stripDetent = PresentationDetent.height(Size.hitTarget)
 
     private var isConvoy: Bool {
@@ -220,7 +272,7 @@ struct VoiceSheet: View {
         Group {
             if detent == stripDetent { strip } else { full }
         }
-        .presentationDetents([stripDetent, .height(320)], selection: $detent)
+        .presentationDetents([stripDetent, Self.fullDetent], selection: $detent)
         .presentationBackgroundInteraction(.enabled)
         .interactiveDismissDisabled(session.phase == .live || session.phase == .reconnecting)
         .sheetChrome()
@@ -268,7 +320,7 @@ struct VoiceSheet: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: Space.s12) {
                 ForEach(session.speakers) { s in
                     VStack(spacing: Space.s4) {
-                        Avatar(name: s.name, size: .s64)
+                        Avatar(name: s.name, url: session.avatars[s.id], size: .s64)
                             .overlay(Circle().strokeBorder(s.speaking ? Color.xenon : .clear, lineWidth: Size.Marker.ring))
                             .motion(.quick, value: s.speaking)
                             .opacity(session.phase == .connecting ? Opacity.trail : 1)
@@ -279,7 +331,7 @@ struct VoiceSheet: View {
                                         : s.muted ? Text("\(s.name), muted", bundle: .module) : Text(verbatim: s.name))
                     .contextMenu {
                         if s.id != "me" {
-                            Button("Report") { Task { await session.report(s) } }
+                            Button { Task { await session.report(s) } } label: { Text("Report", bundle: .module) }
                         }
                     }
                 }

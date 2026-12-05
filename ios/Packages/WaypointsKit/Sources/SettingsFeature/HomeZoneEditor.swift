@@ -25,7 +25,7 @@ struct HomeZoneEditor: View {
                                 .stroke(Color.sodium, lineWidth: Size.Marker.ring)
                         }
                     }
-                    .mapStyle(.standard(emphasis: .muted))
+                    .mapStyle(.standard(emphasis: .muted, pointsOfInterest: .excludingAll))
                     .onTapGesture { point in center = proxy.convert(point, from: .local) }
                     .onMapCameraChange(frequency: .onEnd) { cameraCenter = $0.region.center }
                     .accessibilityLabel(Text("Map", bundle: .module))

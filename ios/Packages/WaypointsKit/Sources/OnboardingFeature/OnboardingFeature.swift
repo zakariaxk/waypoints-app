@@ -19,6 +19,7 @@ public enum OnboardingFeature: FeatureModule {
         // without a tap; these let `make shot` see them (PRD 7.1).
         registry.registerDebugScreen("onboarding-car") { AnyView(NavigationStack { CarStepView(env: env) {} }) }
         registry.registerDebugScreen("onboarding-location") { AnyView(NavigationStack { LocationStepView(env: env) {} }) }
+        registry.registerDebugScreen("terms") { AnyView(TermsGate(safety: env.safety) {}) }
         #endif
     }
 }
@@ -51,7 +52,7 @@ final class OnboardingModel {
     /// Where a signed-in user lands: O2 until the profile has a handle, then the gate until
     /// the terms in force are agreed (`Profile.acceptedCurrentTerms`, X2). Anything later
     /// resumes at O3.
-    private func landingStep() async -> Step {
+    func landingStep() async -> Step {
         guard let profile = try? await env.profiles.myProfile(), !profile.handle.isEmpty else { return .you }
         guard !profile.acceptedCurrentTerms else { return .car }
         // ACC-6: an agreed-then-stale `acceptedTermsAt` is a re-prompt — the gate is the
@@ -430,9 +431,12 @@ struct LocationStepView: View {
         error = nil
         Task {
             do {
-                var settings = (try? await env.profiles.myPrivacySettings()) ?? .defaults
-                settings.nearbyLevel = showNearby ? .approx : .hidden
-                if showNearby { try await env.gateway.updatePrivacy(settings) } else { try? await env.gateway.updatePrivacy(settings) }
+                // Hidden is the default nearby level, so only "Show" has anything to save.
+                if showNearby {
+                    var settings = try await env.profiles.myPrivacySettings()
+                    settings.nearbyLevel = .approx
+                    try await env.gateway.updatePrivacy(settings)
+                }
                 if requestLocation {
                     await env.location.requestWhenInUse()
                     await env.location.setSharing(true)
