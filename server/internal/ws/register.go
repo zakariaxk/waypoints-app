@@ -8,7 +8,6 @@ import (
 	"errors"
 	"flag"
 	"net/http"
-	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -125,7 +124,7 @@ func Register(a *app.App) {
 		rateDrops:  reg.Counter("ws_location_rate_dropped_total", "Location updates dropped by the 400 ms limit.", nil),
 		frameDrops: reg.Counter("ws_frame_rate_dropped_total", "Frames dropped by per-type rate limits.", nil),
 		slowClosed: reg.Counter("ws_slow_consumer_closed_total", "Connections closed with 4008.", nil),
-		flush:      reg.Histogram("ws_flush_seconds", "Time to encode and write one batch.", nil, nil),
+		flush:      reg.Histogram("ws_flush_seconds", "Time to encode and write one batch.", nil, metrics.LatencyBuckets),
 		bytesOut:   reg.Counter("ws_bytes_out_total", "Bytes written to clients.", nil),
 	}
 	reg.GaugeFunc("ws_outbox_depth", "Pending entries across all outboxes.", nil, func() float64 {
@@ -133,13 +132,14 @@ func Register(a *app.App) {
 		defer s.mu.RUnlock()
 		n := 0
 		for c := range s.conns {
-			if c.out != nil {
-				n += c.out.depth()
-			}
+			n += c.out.depth()
 		}
 		return float64(n)
 	})
-	_, _ = s.bus.Subscribe(MapEventSubject, func(m bus.Msg) { s.fanMapEvent(m.Data) })
+	a.OnStart("ws", func(context.Context) error {
+		_, err := s.bus.Subscribe(MapEventSubject, func(m bus.Msg) { s.fanMapEvent(m.Data) })
+		return err
+	})
 	a.Mux.HandleFunc("GET /v1/rt", s.serve)
 	a.Go("ws-suspensions", s.sweepSuspended)
 	a.Go("ws-relations", s.sweepRelations)
@@ -268,14 +268,15 @@ func (s *Server) add(c *conn) bool {
 	return true
 }
 
-func (s *Server) remove(c *conn) {
+// remove unregisters c and reports whether it was its user's last connection.
+func (s *Server) remove(c *conn) (last bool) {
 	s.mu.Lock()
 	delete(s.conns, c)
-	if m := s.byUID[c.uid]; m != nil {
-		delete(m, c)
-		if len(m) == 0 {
-			delete(s.byUID, c.uid)
-		}
+	m := s.byUID[c.uid]
+	delete(m, c)
+	if len(m) == 0 {
+		delete(s.byUID, c.uid)
+		last = true
 	}
 	for id, m := range s.convoys {
 		delete(m, c)
@@ -285,6 +286,7 @@ func (s *Server) remove(c *conn) {
 	}
 	s.mu.Unlock()
 	s.m.conns.Dec()
+	return last
 }
 
 func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
@@ -318,7 +320,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	defer ws.CloseNow() // the socket is hijacked: nothing else closes it when the client just drops
 	ws.SetReadLimit(maxFrameBytes)
-	c := &conn{s: s, ws: ws, log: s.a.Log.With("pkg", "ws"), rels: map[uint64]wire.Relation{}}
+	c := &conn{s: s, ws: ws, rels: map[uint64]wire.Relation{}}
 	// The request context is cancelled the moment shutdown begins, which would drop the
 	// socket before closeAll can say why.
 	c.run(context.WithoutCancel(r.Context()))
@@ -357,12 +359,8 @@ func (c *conn) initGates() {
 
 // conn is one client.
 type conn struct {
-	s   *Server
-	ws  *websocket.Conn
-	log interface {
-		Debug(string, ...any)
-		Info(string, ...any)
-	}
+	s  *Server
+	ws *websocket.Conn
 
 	userID string
 	uid    uint64
@@ -474,36 +472,12 @@ func (c *conn) run(ctx context.Context) {
 	}
 
 	c.out = newOutbox(c.uid, rels.Blocked, func() {
-		defer func() {
-			if rec := recover(); rec != nil {
-				c.s.a.Log.Error("ws outbox overflow handler panicked", "panic", rec)
-			}
-		}()
 		c.s.m.slowClosed.Inc()
-		go func() {
-			defer func() {
-				if rec := recover(); rec != nil {
-					c.s.a.Log.Error("ws slow-consumer close panicked", "panic", rec)
-				}
-			}()
-			c.ws.Close(closeSlowConsumer, "slow consumer")
-		}()
+		go c.ws.Close(closeSlowConsumer, "slow consumer")
 	})
-	if !c.s.add(c) {
-		c.closeWith(wire.Error_RATE_LIMITED, "too many connections", closeBadFrame)
-		return
-	}
-	defer c.s.remove(c)
-
-	welcome := &wire.ServerFrame{Body: &wire.ServerFrame_Welcome{Welcome: &wire.Welcome{
-		Uid: c.uid, ServerMs: uint64(time.Now().UnixMilli()), TickMs: uint32(c.s.tick / time.Millisecond), Node: c.s.a.Config.Node,
-	}}}
-	c.enqueue(welcome)
-
-	c.applyRelations(rels)
-	c.updatePolicy(time.Now())
-
-	unsubACL, _ := c.s.bus.Subscribe(privacy.ACLSubject(c.uid), func(m bus.Msg) {
+	// Without the acl.<uid> subscription a privacy change (ghost, a lower level) would not
+	// reach this connection: refuse to serve rather than publish under stale settings.
+	unsubACL, err := c.s.bus.Subscribe(privacy.ACLSubject(c.uid), func(m bus.Msg) {
 		if st, ok := c.s.priv.Apply(c.userID, m.Data); ok {
 			c.mu.Lock()
 			c.settings = st
@@ -513,11 +487,27 @@ func (c *conn) run(ctx context.Context) {
 			c.pubMu.Unlock()
 		}
 	})
+	if err != nil {
+		c.ws.Close(websocket.StatusTryAgainLater, "bus unavailable")
+		return
+	}
+	defer unsubACL()
+	if !c.s.add(c) {
+		c.closeWith(wire.Error_RATE_LIMITED, "too many connections", closeBadFrame)
+		return
+	}
+
+	welcome := &wire.ServerFrame{Body: &wire.ServerFrame_Welcome{Welcome: &wire.Welcome{
+		Uid: c.uid, ServerMs: uint64(time.Now().UnixMilli()), TickMs: uint32(c.s.tick / time.Millisecond), Node: c.s.a.Config.Node,
+	}}}
+	c.enqueue(welcome)
+
+	c.pubMu.Lock()
+	c.updatePolicy(time.Now())
+	c.pubMu.Unlock()
+	c.applyRelations(rels)
 
 	defer func() {
-		if unsubACL != nil {
-			unsubACL()
-		}
 		c.relMu.Lock()
 		for uid := range c.rels {
 			c.s.hub.Unsubscribe(hub.UserTopic(uid), c.out)
@@ -540,10 +530,9 @@ func (c *conn) run(ctx context.Context) {
 		if pubAgg != 0 {
 			c.s.hub.LeaveAgg(pubAgg, c.uid)
 		}
-		c.s.mu.RLock()
-		last := len(c.s.byUID[c.uid]) <= 1
-		c.s.mu.RUnlock()
-		if last {
+		// Decided by the same removal that drops this connection, so two sockets of one
+		// user closing together cannot both think the other is still open.
+		if c.s.remove(c) {
 			c.s.hub.Offline(c.uid)
 		}
 	}()
@@ -611,9 +600,7 @@ func (c *conn) enqueue(f *wire.ServerFrame) {
 }
 
 func (c *conn) sendError(code wire.Error_Code, msg string) {
-	if c.out != nil {
-		c.enqueue(&wire.ServerFrame{Body: &wire.ServerFrame_Error{Error: &wire.Error{Code: code, Message: msg}}})
-	}
+	c.enqueue(&wire.ServerFrame{Body: &wire.ServerFrame_Error{Error: &wire.Error{Code: code, Message: msg}}})
 }
 
 // closeWith writes an Error frame directly (the writer may not be running yet)
@@ -903,7 +890,13 @@ func (c *conn) onLocation(l *wire.LocationUpdate, now time.Time) {
 
 	cell := geo.Cell(l.LatE7, l.LngE7, geo.ResCell)
 	c.s.store.RecordPresence(c.userID, cell)
-	if p.Nearby == store.Approx && approx != nil {
+	c.mu.Lock()
+	inCell := c.pubCell != 0
+	c.mu.Unlock()
+	// A fresh approx form goes to the cell; so does the held one when the publisher is not in
+	// a cell yet (nearby just turned on), rather than staying invisible for up to 15 s.
+	if p.Nearby == store.Approx && (approx != nil || !inCell) {
+		approx = c.approx
 		agg := geo.Parent(cell, geo.ResAgg)
 		c.mu.Lock()
 		oldCell, oldAgg := c.pubCell, c.pubAgg
@@ -1047,6 +1040,3 @@ func (c *conn) leaveConvoy(id string) {
 	c.out.DropSource(topic)
 	c.s.publishConvoyGone(id, c.uid)
 }
-
-// UIDString formats a wire uid for logs.
-func UIDString(uid uint64) string { return strconv.FormatUint(uid, 10) }

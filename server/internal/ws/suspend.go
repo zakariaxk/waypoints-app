@@ -33,7 +33,7 @@ func (s *Server) closeSuspended(ctx context.Context) {
 	seen := make(map[string]struct{}, len(s.conns))
 	ids := make([]string, 0, len(s.conns))
 	for c := range s.conns {
-		if _, ok := seen[c.userID]; !ok && c.userID != "" {
+		if _, ok := seen[c.userID]; !ok {
 			seen[c.userID] = struct{}{}
 			ids = append(ids, c.userID)
 		}
@@ -95,7 +95,8 @@ func (s *Server) refreshRelations(ctx context.Context) {
 		rels, err := s.store.Relations(qctx, id)
 		cancel()
 		if err != nil {
-			continue // keep the previous set; the next sweep retries
+			s.a.Log.Warn("relations refresh failed; keeping the previous set", "err", err)
+			continue
 		}
 		for _, c := range cs {
 			c.applyRelations(rels)

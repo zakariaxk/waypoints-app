@@ -25,7 +25,10 @@ func Register(a *app.App) {
 	nc, err := nats.Connect(a.Config.NATSURL, nats.Name("waypoints-"+a.Config.Node), nats.MaxReconnects(-1),
 		nats.ReconnectWait(500*time.Millisecond))
 	if err != nil {
+		// Startup aborts in this hook; the in-process stand-in only lets the remaining
+		// Register calls wire up before it runs.
 		a.OnStart("natsbus", func(context.Context) error { return err })
+		app.Provide[bus.Bus](a, bus.NewInProc())
 		return
 	}
 	a.OnStop("natsbus", func(context.Context) error { return nc.Drain() })
@@ -77,6 +80,11 @@ func (b *Bus) Request(ctx context.Context, subject string, data []byte, window t
 	for {
 		select {
 		case m := <-ch:
+			// The server answers a request nobody subscribes to with an empty 503 status
+			// message; that is not a reply.
+			if len(m.Data) == 0 && m.Header.Get("Status") != "" {
+				continue
+			}
 			out = append(out, m.Data)
 		case <-timer.C:
 			return out, nil

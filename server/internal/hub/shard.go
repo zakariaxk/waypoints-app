@@ -73,6 +73,11 @@ func formFor(p privacy.Policy, rel wire.Relation, precise, approx *Update) *Upda
 	return nil
 }
 
+// sharesPrecise reports whether some audience may see the precise form.
+func sharesPrecise(p privacy.Policy) bool {
+	return p.Friends == store.Precise || p.Team == store.Precise
+}
+
 func (s *shard) user(uid uint64, create bool) *userTopic {
 	t := s.users[uid]
 	if t == nil && create {
@@ -180,23 +185,30 @@ func (s *shard) handle(c cmd) {
 
 	case opPolicy:
 		t := s.user(tp.Key, true)
-		old := t.policy
+		old, oldPrecise := t.policy, t.precise
 		t.policy = c.policy
+		// A precise fix kept while nobody may see it (ghost, home zone) must never surface
+		// when the policy opens again; the next publish brings a fresh one.
+		if !sharesPrecise(c.policy) {
+			t.precise = nil
+		}
 		for sink, rel := range t.subs {
-			before := formFor(old, rel, t.precise, t.approx)
+			before := formFor(old, rel, oldPrecise, t.approx)
 			after := formFor(c.policy, rel, t.precise, t.approx)
 			switch {
-			case after == nil && before != nil:
-				s.gone(sink, tp, tp.Key)
 			case after != nil && after != before:
 				s.deliver(sink, tp, rel, after)
+			case after == nil && before != nil && !(before == t.approx && c.policy.For(rel) == store.Precise):
+				// Lost visibility. An approximate view may stay when the level rose to
+				// precise and no precise fix is held yet.
+				s.gone(sink, tp, tp.Key)
 			}
 		}
 		s.gc(tp)
 
 	case opPublishUser:
 		t := s.user(tp.Key, true)
-		if c.precise != nil {
+		if c.precise != nil && sharesPrecise(t.policy) {
 			t.precise = c.precise
 		}
 		if c.approx != nil {
@@ -274,9 +286,7 @@ func (s *shard) handle(c cmd) {
 				delete(t.members, c.uid)
 				t.dirty = true
 			}
-			if len(t.subs) == 0 {
-				s.gc(tp)
-			}
+			s.gc(tp)
 		}
 	}
 }

@@ -47,17 +47,8 @@ func Register(a *app.App) {
 	app.Provide[Bus](a, NewInProc())
 }
 
-// From returns the process bus. If NATS_URL is set but no NATS implementation
-// registered (natsbus not built yet), it falls back to the in-process bus.
-func From(a *app.App) Bus {
-	if b, ok := app.Lookup[Bus](a); ok {
-		return b
-	}
-	a.Log.Warn("NATS_URL is set but no NATS bus is registered; using the in-process bus")
-	b := NewInProc()
-	app.Provide[Bus](a, b)
-	return b
-}
+// From returns the process bus.
+func From(a *app.App) Bus { return app.MustLookup[Bus](a) }
 
 type sub struct {
 	id uint64

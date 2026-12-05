@@ -191,13 +191,11 @@ func (o *Outbox) Aggregate(_ hub.Topic, h3 uint64, count uint32) {
 // Enqueue puts an encoded frame on the reliable lane without blocking. A full
 // lane means the client is not reading: the connection is closed as a slow
 // consumer.
-func (o *Outbox) Enqueue(frame []byte) bool {
+func (o *Outbox) Enqueue(frame []byte) {
 	select {
 	case o.reliable <- frame:
-		return true
 	default:
 		o.once.Do(o.overflow)
-		return false
 	}
 }
 
@@ -230,13 +228,11 @@ func (o *Outbox) take(now time.Time, bench bool) *wire.Batch {
 		if bench {
 			eu.OriginMs = s.u.OriginMs
 		}
-		if e != nil {
-			if !e.visible || e.sentInfo != s.u.Info || e.sentRel != s.rel {
-				eu.Info = infoFor(s.u.Info, s.rel)
-				e.sentInfo, e.sentRel = s.u.Info, s.rel
-			}
-			e.visible = true
+		if !e.visible || e.sentInfo != s.u.Info || e.sentRel != s.rel {
+			eu.Info = infoFor(s.u.Info, s.rel)
+			e.sentInfo, e.sentRel = s.u.Info, s.rel
 		}
+		e.visible = true
 		b.Updates = append(b.Updates, eu)
 	}
 	for uid := range o.gone {

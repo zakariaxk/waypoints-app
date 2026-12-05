@@ -232,8 +232,10 @@ func (h *Hub) LeaveCell(h3r7, uid uint64) {
 }
 
 // JoinAgg and LeaveAgg maintain aggregate membership.
-func (h *Hub) JoinAgg(h3r5, uid uint64)  { h.send(cmd{op: opJoinAgg, topic: AggTopic(h3r5), uid: uid}) }
-func (h *Hub) LeaveAgg(h3r5, uid uint64) { h.send(cmd{op: opLeaveAgg, topic: AggTopic(h3r5), uid: uid}) }
+func (h *Hub) JoinAgg(h3r5, uid uint64) { h.send(cmd{op: opJoinAgg, topic: AggTopic(h3r5), uid: uid}) }
+func (h *Hub) LeaveAgg(h3r5, uid uint64) {
+	h.send(cmd{op: opLeaveAgg, topic: AggTopic(h3r5), uid: uid})
+}
 
 // Offline clears a publisher's user topic and sends gone to its viewers.
 func (h *Hub) Offline(uid uint64) {

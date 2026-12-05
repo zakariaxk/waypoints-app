@@ -117,8 +117,6 @@ func (r *Registry) Counter(name, help string, labels Labels) *Counter {
 // Gauge is a value that goes up and down.
 type Gauge struct{ v atomic.Int64 }
 
-func (g *Gauge) Set(v int64)  { g.v.Store(v) }
-func (g *Gauge) Add(d int64)  { g.v.Add(d) }
 func (g *Gauge) Inc()         { g.v.Add(1) }
 func (g *Gauge) Dec()         { g.v.Add(-1) }
 func (g *Gauge) Value() int64 { return g.v.Load() }
@@ -155,14 +153,12 @@ type Histogram struct {
 	bounds []float64
 	counts []atomic.Uint64 // len(bounds)+1; the last is +Inf
 	sum    atomic.Uint64   // float64 bits
-	count  atomic.Uint64
 }
 
 // Observe records one value.
 func (h *Histogram) Observe(v float64) {
 	i := sort.SearchFloat64s(h.bounds, v) // first bound >= v
 	h.counts[i].Add(1)
-	h.count.Add(1)
 	for {
 		old := h.sum.Load()
 		if h.sum.CompareAndSwap(old, math.Float64bits(math.Float64frombits(old)+v)) {
@@ -199,9 +195,6 @@ func (r *Registry) Histogram(name, help string, labels Labels, bounds []float64)
 
 // LatencyBuckets suit durations in seconds from 100 µs to 10 s.
 var LatencyBuckets = []float64{0.0001, 0.00025, 0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10}
-
-// SizeBuckets suit counts and byte sizes from 1 to about 1 MB.
-var SizeBuckets = []float64{1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576}
 
 // Render writes every metric in the Prometheus text format, sorted by name.
 func (r *Registry) Render(w io.Writer) {

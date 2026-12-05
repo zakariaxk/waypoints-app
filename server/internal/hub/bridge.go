@@ -61,7 +61,6 @@ type remoteMsg struct {
 	Precise *remoteUpdate   `json:"p,omitempty"`
 	Approx  *remoteUpdate   `json:"a,omitempty"`
 	Policy  *privacy.Policy `json:"pol,omitempty"`
-	Cell    uint64          `json:"c,omitempty"`
 }
 
 func newBridge(h *Hub, b bus.Bus, node string) *bridge {
