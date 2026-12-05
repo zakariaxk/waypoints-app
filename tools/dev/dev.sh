@@ -16,7 +16,8 @@ need go
 docker info >/dev/null 2>&1 || { echo "dev: Docker is not running" >&2; exit 1; }
 
 echo "==> supabase start"
-supabase start >/dev/null
+# EXCLUDE="studio,..." skips containers (this 8 GB machine runs a minimal stack).
+supabase start ${EXCLUDE:+-x "$EXCLUDE"} >/dev/null
 
 # KEY="value" lines: API_URL, ANON_KEY, SERVICE_ROLE_KEY, DB_URL, JWT_SECRET, ...
 STATUS=$(supabase status -o env)
