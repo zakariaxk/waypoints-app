@@ -26,6 +26,7 @@ import (
 	"waypoints/server/internal/bus"
 	"waypoints/server/internal/hub"
 	"waypoints/server/internal/privacy"
+	"waypoints/server/internal/push"
 	"waypoints/server/internal/store"
 	"waypoints/server/internal/wire"
 	"waypoints/server/internal/ws"
@@ -46,16 +47,20 @@ type node struct {
 	url   string
 }
 
-func newNode(t *testing.T) *node {
+func newNode(t *testing.T) *node { return startNode(t, "") }
+
+// startNode runs a gateway with the help endpoints, on Postgres when dbURL is set.
+func startNode(t *testing.T, dbURL string) *node {
 	t.Helper()
 	t.Setenv("WAYPOINTS_DEV_JWT_SECRET", testSecret)
 	a := app.New(app.Config{Env: "dev", Node: "a", Addr: "127.0.0.1:0", MetricsAddr: "127.0.0.1:0",
-		ShutdownTimeout: 2 * time.Second, LogLevel: slog.LevelError + 4})
+		ShutdownTimeout: 2 * time.Second, LogLevel: slog.LevelError + 4, DatabaseURL: dbURL})
 	store.Register(a)
 	bus.Register(a)
 	auth.Register(a)
 	privacy.Register(a)
 	hub.Register(a)
+	push.Register(a)
 	ws.Register(a)
 	Register(a)
 	ctx, cancel := context.WithCancel(context.Background())

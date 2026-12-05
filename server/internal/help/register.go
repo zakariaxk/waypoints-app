@@ -76,9 +76,9 @@ func Register(a *app.App) {
 		store: app.MustLookup[*store.Store](a),
 		ws:    app.MustLookup[*ws.Server](a),
 		bus:   bus.From(a),
+		push:  app.MustLookup[*push.Service](a),
 		limit: api.NewLimiter(6, time.Hour),
 	}
-	s.push, _ = app.Lookup[*push.Service](a)
 	v := app.MustLookup[*auth.Verifier](a)
 	_, _ = s.bus.Subscribe(deliverSubject, func(m bus.Msg) { s.onDeliver(m.Data) })
 	a.Mux.HandleFunc("GET /v1/help", api.Authed(v, s.list))
@@ -240,7 +240,7 @@ func (s *Service) publish(ctx context.Context, r requestJSON, op wire.MapEvent_O
 // notifyNearby pushes to friends and teammates whose presence cell is within 25 km (HELP-4).
 func (s *Service) notifyNearby(ctx context.Context, r requestJSON) {
 	pool := s.store.Pool()
-	if pool == nil || s.push == nil {
+	if pool == nil {
 		return
 	}
 	rows, err := pool.Query(ctx, `select c.user_id::text, c.h3_r7 from public.user_presence_cell c
@@ -465,17 +465,15 @@ func (s *Service) respond(w http.ResponseWriter, r *http.Request, c auth.Claims)
 	if tag.RowsAffected() > 0 {
 		bg := context.WithoutCancel(ctx)
 		go s.publish(bg, x, wire.MapEvent_UPSERT)
-		if s.push != nil {
-			name := "A driver"
-			if p, err := s.store.Profile(ctx, c.UserID); err == nil && p.DisplayName != "" {
-				name = p.DisplayName
-			}
-			go s.push.Send(bg, []string{x.requester}, push.Note{Kind: responseKind, Title: name + " is on the way",
-				Body: "Tap to see your request.", URL: "waypoints://help/" + x.ID,
-				ActorID: c.UserID, Dedupe: "help_response:" + x.ID + ":" + c.UserID,
-				// The help_responses trigger (migration W8-1E) wrote the Activity row.
-				Recorded: true})
+		name := "A driver"
+		if p, err := s.store.Profile(ctx, c.UserID); err == nil && p.DisplayName != "" {
+			name = p.DisplayName
 		}
+		go s.push.Send(bg, []string{x.requester}, push.Note{Kind: responseKind, Title: name + " is on the way",
+			Body: "Tap to see your request.", URL: "waypoints://help/" + x.ID,
+			ActorID: c.UserID, Dedupe: "help_response:" + x.ID + ":" + c.UserID,
+			// The help_responses trigger (migration W8-1E) wrote the Activity row.
+			Recorded: true})
 	}
 	s.dress(ctx, pool, &x, c.UserID)
 	api.JSON(w, http.StatusOK, x)
