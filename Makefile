@@ -105,13 +105,13 @@ cover:
 	done
 	@TEST_DERIVED='$(TEST_DERIVED)' tools/test/ios-cover.sh | tee .build/coverage/ios.txt
 
+# The whole recipe holds the lock: a bare install kills an app another agent is testing.
 run: generate
-	@cd ios && ../tools/dev/lock.sh xcodebuild -project Waypoints.xcodeproj -scheme Waypoints \
-		-destination 'platform=iOS Simulator,name=$(SIMULATOR)' -derivedDataPath '$(DERIVED_DATA)' -quiet build
-	@xcrun simctl boot '$(SIMULATOR)' 2>/dev/null || true
-	@open -a Simulator
-	@xcrun simctl install '$(SIMULATOR)' '$(DERIVED_DATA)/Build/Products/Debug-iphonesimulator/Waypoints.app'
-	@xcrun simctl launch '$(SIMULATOR)' $(BUNDLE_ID)
+	@tools/dev/lock.sh bash -c "cd ios && xcodebuild -project Waypoints.xcodeproj -scheme Waypoints \
+		-destination 'platform=iOS Simulator,name=$(SIMULATOR)' -derivedDataPath '$(DERIVED_DATA)' -skipPackagePluginValidation COMPILER_INDEX_STORE_ENABLE=NO -quiet build \
+		&& (xcrun simctl boot '$(SIMULATOR)' 2>/dev/null || true) && open -a Simulator \
+		&& xcrun simctl install '$(SIMULATOR)' '$(DERIVED_DATA)/Build/Products/Debug-iphonesimulator/Waypoints.app' \
+		&& xcrun simctl launch '$(SIMULATOR)' $(BUNDLE_ID)"
 
 proto:
 	@if [ -x tools/proto.sh ]; then tools/proto.sh; else echo "tools/proto.sh not present yet (W0-B)"; exit 1; fi
@@ -168,7 +168,7 @@ shot:
 	NAME='$(NAME)' ARGS='$(ARGS)' SIMULATOR='$(SIMULATOR)' BUNDLE_ID='$(BUNDLE_ID)' DERIVED_DATA='$(DERIVED_DATA)' tools/dev/lock.sh tools/dev/shot.sh
 
 drive:
-	ROUTE='$(ROUTE)' SIMULATOR='$(SIMULATOR)' BUNDLE_ID='$(BUNDLE_ID)' tools/dev/drive.sh
+	ROUTE='$(ROUTE)' SIMULATOR='$(SIMULATOR)' BUNDLE_ID='$(BUNDLE_ID)' tools/dev/lock.sh tools/dev/drive.sh
 
 clean:
 	rm -rf '$(DERIVED_DATA)' '$(TEST_DERIVED)' ios/Waypoints.xcodeproj
