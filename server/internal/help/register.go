@@ -382,7 +382,7 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request, c auth.Claims) 
 		api.Error(w, http.StatusBadRequest, "kind")
 		return
 	}
-	if !geo.Valid(geo.E7(b.Lat), geo.E7(b.Lng)) {
+	if !api.ValidCoord(b.Lat, b.Lng) {
 		api.Error(w, http.StatusBadRequest, "location")
 		return
 	}

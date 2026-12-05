@@ -477,7 +477,7 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request, cl auth.Claims)
 		Polyline string `json:"route_polyline"`
 	}
 	if api.Decode(r, &b) != nil || len([]rune(b.Name)) > 40 || len(b.Polyline) > maxPolyline ||
-		(b.Destination != nil && !geo.Valid(geo.E7(b.Destination.Lat), geo.E7(b.Destination.Lng))) {
+		(b.Destination != nil && !api.ValidCoord(b.Destination.Lat, b.Destination.Lng)) {
 		api.Error(w, http.StatusBadRequest, "bad body")
 		return
 	}
@@ -583,7 +583,7 @@ func (s *Service) setDestination(w http.ResponseWriter, r *http.Request, cl auth
 		return
 	}
 	var p place
-	if api.Decode(r, &p) != nil || !geo.Valid(geo.E7(p.Lat), geo.E7(p.Lng)) {
+	if api.Decode(r, &p) != nil || !api.ValidCoord(p.Lat, p.Lng) {
 		api.Error(w, http.StatusBadRequest, "bad body")
 		return
 	}
@@ -613,7 +613,7 @@ func (s *Service) setRegroup(w http.ResponseWriter, r *http.Request, cl auth.Cla
 		Lat float64 `json:"lat"`
 		Lng float64 `json:"lng"`
 	}
-	if api.Decode(r, &p) != nil || !geo.Valid(geo.E7(p.Lat), geo.E7(p.Lng)) {
+	if api.Decode(r, &p) != nil || !api.ValidCoord(p.Lat, p.Lng) {
 		api.Error(w, http.StatusBadRequest, "bad body")
 		return
 	}
