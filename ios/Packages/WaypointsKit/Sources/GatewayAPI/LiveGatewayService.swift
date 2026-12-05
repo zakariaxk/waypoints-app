@@ -7,8 +7,11 @@ public struct LiveGatewayService: GatewayService {
     private let client: GatewayClient
 
     public init(baseURL: URL, auth: any AuthService) {
-        client = GatewayClient(baseURL: baseURL, auth: auth)
+        let session = URLSession(configuration: .ephemeral)
+        client = GatewayClient(baseURL: baseURL, auth: auth) { try await session.data(for: $0) }
     }
+
+    init(client: GatewayClient) { self.client = client }
 
     // MARK: Privacy
 
@@ -120,7 +123,7 @@ public struct LiveGatewayService: GatewayService {
     // MARK: Voice
 
     public func voiceToken(for channel: ChannelID) async throws -> VoiceCredentials {
-        try await client.send("POST", "v1/voice/token", body: VoiceBody(channelId: channel), as: VoiceCredentials.self)
+        try await client.send("POST", "v1/voice/token", body: VoiceBody(channelId: channel.description), as: VoiceCredentials.self)
     }
 
     public func voiceToken(forConvoy convoy: ConvoyID) async throws -> VoiceCredentials {

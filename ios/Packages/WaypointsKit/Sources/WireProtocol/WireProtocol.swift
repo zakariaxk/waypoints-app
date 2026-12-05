@@ -8,6 +8,4 @@ public enum WireProtocol {
     public static let protocolVersion: UInt32 = 1
     /// WebSocket path on the gateway.
     public static let path = "/v1/rt"
-    /// Close code sent when the reliable lane overflows (`Error.Code.slowConsumer`).
-    public static let slowConsumerCloseCode: UInt16 = 4008
 }

@@ -22,7 +22,7 @@ enum WireMapping {
     static func hello(token: String, appVersion: String) -> Waypoints_V1_ClientFrame {
         var hello = Waypoints_V1_Hello()
         hello.accessToken = token
-        hello.protocol = RealtimeProtocol.version
+        hello.protocol = WireProtocol.protocolVersion
         hello.appVersion = appVersion
         var frame = Waypoints_V1_ClientFrame()
         frame.hello = hello
@@ -171,10 +171,4 @@ enum WireMapping {
         return MapEvent(kind: kind, id: e.id, op: op, coordinate: coordinate(lat: e.latE7, lng: e.lngE7),
                         subtype: e.subtype, title: e.title)
     }
-}
-
-enum RealtimeProtocol {
-    /// `Hello.protocol`. Bumped only with an incompatible change to `proto/waypoints/v1`.
-    static let version: UInt32 = 1
-    static let path = "/v1/rt"
 }

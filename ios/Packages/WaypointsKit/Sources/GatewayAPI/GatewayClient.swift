@@ -4,12 +4,14 @@ import Foundation
 /// JSON over HTTPS with the Supabase access token as a bearer token. Keys are snake_case and
 /// dates are RFC 3339, matching Go's `encoding/json` defaults for `time.Time`.
 struct GatewayClient: Sendable {
+    typealias Transport = @Sendable (URLRequest) async throws -> (Data, URLResponse)
+
     let baseURL: URL
     let auth: any AuthService
-    let session: URLSession
+    let transport: Transport
 
-    init(baseURL: URL, auth: any AuthService, session: URLSession = URLSession(configuration: .ephemeral)) {
-        self.baseURL = baseURL; self.auth = auth; self.session = session
+    init(baseURL: URL, auth: any AuthService, transport: @escaping Transport) {
+        self.baseURL = baseURL; self.auth = auth; self.transport = transport
     }
 
     struct Empty: Codable, Sendable {}
@@ -42,7 +44,7 @@ struct GatewayClient: Sendable {
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await session.data(for: request)
+            (data, response) = try await transport(request)
         } catch let error as URLError {
             switch error.code {
             case .notConnectedToInternet, .networkConnectionLost, .cannotConnectToHost, .timedOut,

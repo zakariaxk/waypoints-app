@@ -2,15 +2,6 @@ import Core
 import CoreLocation
 import Foundation
 
-/// Counters for a debug screen: samples admitted per sampler mode in the last minute.
-public struct LocationDiagnostics: Sendable, Hashable {
-    public var sharing: Bool
-    public var authorization: LocationAuthorization
-    public var mode: AdaptiveSampler.Mode?
-    public var sentLastMinute: [AdaptiveSampler.Mode: Int]
-    public var updatesRunning: Bool
-}
-
 /// Wraps `CLLocationUpdate.liveUpdates(.automotiveNavigation)` and applies the send-rate policy of
 /// plan section 3.3. Updates run only while sharing is on and location is authorized.
 public actor LiveLocationService: LocationService {
@@ -25,7 +16,7 @@ public actor LiveLocationService: LocationService {
     private var zones: [HomeZone]
     private var navigationActive = false
     private var convoyActive = false
-    private var stationary = false
+    private var gate = BackgroundGate()
 
     private var sampleBroadcast = Broadcast<LocationSample>(buffering: .bufferingNewest(1))
     private var authBroadcast = Broadcast<LocationAuthorization>()
@@ -36,7 +27,6 @@ public actor LiveLocationService: LocationService {
     private var backgroundSession: CLBackgroundActivitySession?
     private var parkedTask: Task<Void, Never>?
     private var sampler = AdaptiveSampler()
-    private var sent: [(Date, AdaptiveSampler.Mode)] = []
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -91,13 +81,6 @@ public actor LiveLocationService: LocationService {
         zoneBroadcast.send(zones)
     }
 
-    public func diagnostics() -> LocationDiagnostics {
-        pruneSent(now: .now)
-        let counts = Dictionary(grouping: sent, by: \.1).mapValues(\.count)
-        return LocationDiagnostics(sharing: sharing, authorization: authorizationValue, mode: sampler.mode,
-                                   sentLastMinute: counts, updatesRunning: updatesTask != nil)
-    }
-
     // MARK: Authorization
 
     /// Creates the main-actor authorization monitor once; later callers await the same instance.
@@ -124,14 +107,11 @@ public actor LiveLocationService: LocationService {
 
     // MARK: Updates
 
-    /// What holds location alive in the background (PRV-12): Always authorization — the
-    /// "Keep sharing when the app is closed" setting — or an active navigation or convoy.
-    private var sessionWanted: Bool {
-        authorizationValue == .always || navigationActive || convoyActive
-    }
-
-    /// Starts or stops the update loop so it runs exactly when sharing is on and authorized.
+    /// Starts or stops the update loop so it runs exactly when sharing is on and authorized,
+    /// then brings the background session in line with the gate.
     private func reconcile() {
+        gate.keepSharing = authorizationValue == .always
+        gate.activity = navigationActive || convoyActive
         let shouldRun = sharing && authorizationValue.allowsUse
         if shouldRun, updatesTask == nil {
             sampler.reset()
@@ -139,46 +119,32 @@ public actor LiveLocationService: LocationService {
         } else if !shouldRun, let task = updatesTask {
             task.cancel()
             updatesTask = nil
-            parkedTask?.cancel()
-            parkedTask = nil
-            backgroundSession?.invalidate()
-            backgroundSession = nil
         }
-        if shouldRun { applySession() }
+        applyGate()
     }
 
-    /// Keeps the held background session in step with `sessionWanted`. Once parked has
-    /// stopped it under keep-sharing alone, only movement or an activity restarts it.
-    private func applySession() {
-        if sessionWanted {
-            if backgroundSession == nil, navigationActive || convoyActive || !stationary {
-                backgroundSession = CLBackgroundActivitySession()
-            }
+    /// Holds `CLBackgroundActivitySession` and runs the 5-minute parked timer exactly as the gate
+    /// says, and neither while updates are off.
+    private func applyGate() {
+        let running = updatesTask != nil
+        if running, gate.wantsSession {
+            if backgroundSession == nil { backgroundSession = CLBackgroundActivitySession() }
         } else {
             backgroundSession?.invalidate()
             backgroundSession = nil
         }
-        parked(stationary)
-    }
-
-    /// PRV-12: five minutes parked ends background sharing; the next movement seen while the
-    /// app is open starts it again. An active navigation or convoy holds the session parked.
-    private func parked(_ stationary: Bool) {
-        self.stationary = stationary
-        if !stationary {
-            parkedTask?.cancel()
-            parkedTask = nil
-            if sessionWanted, backgroundSession == nil { backgroundSession = CLBackgroundActivitySession() }
-        } else if navigationActive || convoyActive {
-            parkedTask?.cancel()
-            parkedTask = nil
-        } else if parkedTask == nil, backgroundSession != nil {
+        if running, gate.parkedTimerRuns {
+            guard parkedTask == nil else { return }
             parkedTask = Task {
                 try? await Task.sleep(for: Self.parkedLimit)
                 if Task.isCancelled { return }
-                self.backgroundSession?.invalidate()
-                self.backgroundSession = nil
+                self.parkedTask = nil
+                self.gate.parkedOut = true
+                self.applyGate()
             }
+        } else {
+            parkedTask?.cancel()
+            parkedTask = nil
         }
     }
 
@@ -186,9 +152,14 @@ public actor LiveLocationService: LocationService {
         do {
             for try await update in CLLocationUpdate.liveUpdates(.automotiveNavigation) {
                 if Task.isCancelled { break }
-                parked(update.stationary)
-                guard let location = update.location else { continue }
-                handle(sample(from: location, stationary: update.stationary))
+                if gate.stationary != update.stationary {
+                    gate.moved(stationary: update.stationary)
+                    applyGate()
+                }
+                guard let location = update.location,
+                      let sample = Self.sample(from: location, stationary: update.stationary),
+                      sampler.admit(sample) != nil else { continue }
+                sampleBroadcast.send(sample)
             }
         } catch {
             // The stream ends on cancellation or a Core Location failure; `reconcile` restarts it
@@ -196,15 +167,14 @@ public actor LiveLocationService: LocationService {
         }
         if !Task.isCancelled {
             updatesTask = nil
-            parkedTask?.cancel()
-            parkedTask = nil
-            backgroundSession?.invalidate()
-            backgroundSession = nil
+            applyGate()
         }
     }
 
-    private func sample(from location: CLLocation, stationary: Bool) -> LocationSample {
-        LocationSample(
+    /// nil for a fix Core Location marks invalid (negative horizontal accuracy).
+    static func sample(from location: CLLocation, stationary: Bool) -> LocationSample? {
+        guard location.horizontalAccuracy >= 0 else { return nil }
+        return LocationSample(
             coordinate: Coordinate(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude),
             heading: location.course >= 0 ? location.course : nil,
             speed: max(0, location.speed),
@@ -213,15 +183,24 @@ public actor LiveLocationService: LocationService {
             isStationary: stationary
         )
     }
+}
 
-    private func handle(_ sample: LocationSample) {
-        guard let mode = sampler.admit(sample) else { return }
-        sent.append((sample.timestamp, mode))
-        pruneSent(now: sample.timestamp)
-        sampleBroadcast.send(sample)
-    }
+/// PRV-12 background policy as a value. Location may stay alive with the app closed only under
+/// Always authorization (the "Keep sharing when the app is closed" setting) or during an active
+/// navigation or convoy. Five minutes parked ends keep-sharing; the next movement restarts it.
+/// An activity holds the session parked or not.
+struct BackgroundGate: Equatable {
+    var keepSharing = false
+    var activity = false
+    private(set) var stationary = false
+    /// Five minutes parked ended the session; cleared by movement.
+    var parkedOut = false
 
-    private func pruneSent(now: Date) {
-        sent.removeAll { now.timeIntervalSince($0.0) > 60 }
+    var wantsSession: Bool { activity || (keepSharing && !parkedOut) }
+    var parkedTimerRuns: Bool { keepSharing && !activity && stationary && !parkedOut }
+
+    mutating func moved(stationary: Bool) {
+        self.stationary = stationary
+        if !stationary { parkedOut = false }
     }
 }

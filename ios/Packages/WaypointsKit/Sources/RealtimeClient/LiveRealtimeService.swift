@@ -3,25 +3,6 @@ import Foundation
 import Network
 import WireProtocol
 
-/// Numbers for a debug screen (plan W1-3 acceptance).
-public struct RealtimeDiagnostics: Sendable {
-    public var state: ConnectionState
-    /// Our own uid from the last `Welcome`.
-    public var uid: RealtimeUID?
-    /// Round trip of the last `Ping`/`Pong`.
-    public var roundTrip: TimeInterval?
-    /// Entities currently in view (updates minus `gone`).
-    public var visibleEntities: Int
-    public var entityUpdatesReceived: Int
-    public var framesSent: Int
-    public var locationUpdatesSent: Int
-    /// Connection attempts since launch.
-    public var connectionAttempts: Int
-    /// Live tasks owned by the connection: the reconnect loop plus its receive, send, and heartbeat
-    /// children. Stays at 4 while live and 1 while backing off; anything else is a leak.
-    public var activeTasks: Int
-}
-
 /// Owns the gateway WebSocket (plan sections 3.2 and 6).
 ///
 /// One connection is one throwing task group with three children: receive, send, heartbeat.
@@ -30,13 +11,8 @@ public struct RealtimeDiagnostics: Sendable {
 /// cuts the wait short. Auth session changes restart the loop for a new user or send
 /// `RefreshToken` for the same one.
 public actor LiveRealtimeService: RealtimeService {
-    private enum ConnectionEnd: Error { case fatal, timeout }
-
     static let heartbeatInterval: Duration = .seconds(25)
     static let silenceLimit: TimeInterval = 60
-    static let stableAfter: TimeInterval = 30
-    static let backoffBase: TimeInterval = 0.5
-    static let backoffCap: TimeInterval = 30
 
     private let config: AppConfig
     private let auth: any AuthService
@@ -58,6 +34,8 @@ public actor LiveRealtimeService: RealtimeService {
     private var convoyState: ConvoyState?
     private var convoyBroadcast = Broadcast<ConvoyState?>()
     private var zones: [HomeZone] = []
+    private var zoneThrottle = ZoneThrottle()
+    private var zonesFlush: Task<Void, Never>?
 
     private var started = false
     private var supervisorTask: Task<Void, Never>?
@@ -72,30 +50,21 @@ public actor LiveRealtimeService: RealtimeService {
     private var liveSince: Date?
     private var lastReceived = Date.distantPast
     private var seq: UInt32 = 0
-    private var visible: Set<RealtimeUID> = []
-    /// Entities shown before a reconnect; whatever the first new `Batch` omits is reported gone.
-    private var staleFromPrevious: Set<RealtimeUID>?
-
-    // Diagnostics.
-    private var uid: RealtimeUID?
-    private var roundTrip: TimeInterval?
-    private var entityUpdatesReceived = 0
-    private var framesSent = 0
-    private var locationUpdatesSent = 0
-    private var connectionAttempts = 0
-    private var activeChildren = 0
+    private var entities = VisibleEntities()
 
     public init(config: AppConfig, auth: any AuthService, location: (any LocationService)? = nil) {
         self.config = config
         self.auth = auth
         self.location = location
-        var components = URLComponents(url: config.gatewayURL, resolvingAgainstBaseURL: false)
-        components?.scheme = switch config.gatewayURL.scheme {
-        case "https", "wss": "wss"
-        default: "ws"
-        }
-        components?.path = RealtimeProtocol.path
-        socketURL = components?.url ?? config.gatewayURL.appending(path: RealtimeProtocol.path)
+        socketURL = Self.socketURL(gateway: config.gatewayURL)
+    }
+
+    /// `wss://host/v1/rt` for an https gateway, `ws://` otherwise (local development).
+    static func socketURL(gateway: URL) -> URL {
+        var components = URLComponents(url: gateway, resolvingAgainstBaseURL: false)!
+        components.scheme = gateway.scheme == "https" || gateway.scheme == "wss" ? "wss" : "ws"
+        components.path = WireProtocol.path
+        return components.url!
     }
 
     // MARK: RealtimeService
@@ -117,6 +86,7 @@ public actor LiveRealtimeService: RealtimeService {
 
     public func setViewport(_ region: MapRegion) {
         start()
+        guard region != viewport else { return }
         viewport = region
         outbox?.yield(WireMapping.viewport(region))
     }
@@ -126,7 +96,6 @@ public actor LiveRealtimeService: RealtimeService {
         start()
         guard case .live = state, let outbox else { return }
         seq &+= 1
-        locationUpdatesSent += 1
         outbox.yield(WireMapping.location(sample, seq: seq))
     }
 
@@ -156,13 +125,6 @@ public actor LiveRealtimeService: RealtimeService {
         guard new != convoyState else { return }
         convoyState = new
         convoyBroadcast.send(new)
-    }
-
-    public func diagnostics() -> RealtimeDiagnostics {
-        RealtimeDiagnostics(state: state, uid: uid, roundTrip: roundTrip, visibleEntities: visible.count,
-                            entityUpdatesReceived: entityUpdatesReceived, framesSent: framesSent,
-                            locationUpdatesSent: locationUpdatesSent, connectionAttempts: connectionAttempts,
-                            activeTasks: activeChildren + (connectionTask == nil ? 0 : 1))
     }
 
     // MARK: Lifecycle
@@ -198,10 +160,8 @@ public actor LiveRealtimeService: RealtimeService {
                 // Nothing from this account carries over to the next: its convoy, or its markers.
                 convoy = nil
                 setConvoy(nil)
-                if let stale = staleFromPrevious {
-                    staleFromPrevious = nil
-                    eventBroadcast.send(.gone(Array(stale)))
-                }
+                let stale = entities.dropStale()
+                if !stale.isEmpty { eventBroadcast.send(.gone(stale)) }
                 continue
             }
             if session.userID == signedInUser {
@@ -227,24 +187,25 @@ public actor LiveRealtimeService: RealtimeService {
     }
 
     private func reconnectLoop() async {
-        var attempt = 0
+        var schedule = ReconnectSchedule()
         while !Task.isCancelled {
-            setState(attempt == 0 ? .connecting : .reconnecting(attempt: attempt))
-            connectionAttempts += 1
-            let (fatal, stable) = await connectOnce()
+            setState(schedule.attempt == 0 ? .connecting : .reconnecting(attempt: schedule.attempt))
+            let (end, liveFor) = await connectOnce()
             if Task.isCancelled { break }
-            if fatal { setState(.offline); return }
-            attempt = stable ? 1 : attempt + 1
+            switch end {
+            case .retry: break
+            case .fatal: setState(.offline); return
+            case .suspended: suspensionBroadcast.send(()); setState(.offline); return
+            }
+            let attempt = schedule.dropped(liveFor: liveFor)
             setState(pathSatisfied ? .reconnecting(attempt: attempt) : .offline)
             await backoff(attempt: attempt)
         }
     }
 
-    /// Full jitter: a uniform wait in `0...min(30, 0.5 * 2^(attempt-1))` seconds, cut short when
-    /// the network path becomes satisfied.
+    /// Full jitter, cut short when the network path becomes satisfied.
     private func backoff(attempt: Int) async {
-        let cap = min(Self.backoffCap, Self.backoffBase * pow(2, Double(attempt - 1)))
-        let delay = Double.random(in: 0...cap)
+        let delay = Double.random(in: 0...ReconnectSchedule.ceiling(attempt: attempt))
         let wake = pathBroadcast.subscribe()
         await withTaskGroup(of: Void.self) { group in
             group.addTask { try? await Task.sleep(for: .seconds(delay)) }
@@ -256,12 +217,11 @@ public actor LiveRealtimeService: RealtimeService {
 
     // MARK: One connection
 
-    /// Runs one socket until it ends. Returns whether the end is fatal (do not retry) and whether
-    /// the connection had been live long enough to reset the backoff.
-    private func connectOnce() async -> (fatal: Bool, stable: Bool) {
+    /// Runs one socket until it ends. Returns how it ended and how long it had been live.
+    private func connectOnce() async -> (ConnectionEnd, liveFor: TimeInterval?) {
         let token: String
-        do { token = try await auth.accessToken() } catch { return (false, false) }
-        if Task.isCancelled { return (false, false) }
+        do { token = try await auth.accessToken() } catch { return (.retry, nil) }
+        if Task.isCancelled { return (.retry, nil) }
         lastToken = token
 
         var request = URLRequest(url: socketURL)
@@ -274,12 +234,15 @@ public actor LiveRealtimeService: RealtimeService {
         continuation.yield(WireMapping.homeZones(zones))
         if let viewport { continuation.yield(WireMapping.viewport(viewport)) }
         if let convoy { continuation.yield(WireMapping.join(convoy)) }
+        zonesFlush?.cancel()
+        zonesFlush = nil
+        zoneThrottle.lastSent = .now
         outbox = continuation
         liveSince = nil
         lastReceived = .now
         ws.resume()
 
-        var fatal = false
+        var end = ConnectionEnd.retry
         do {
             try await withTaskCancellationHandler {
                 try await withThrowingTaskGroup(of: Void.self) { group in
@@ -297,35 +260,28 @@ public actor LiveRealtimeService: RealtimeService {
             } onCancel: {
                 ws.cancel(with: .goingAway, reason: nil)
             }
-        } catch ConnectionEnd.fatal {
-            fatal = true
+        } catch let thrown as ConnectionEnd {
+            end = thrown
         } catch {
-            // Closed, timed out, or cancelled: the reconnect loop decides.
+            // Closed or cancelled: retry.
         }
 
         continuation.finish()
         outbox = nil
-        let stable = liveSince.map { Date.now.timeIntervalSince($0) >= Self.stableAfter } ?? false
+        let liveFor = liveSince.map { Date.now.timeIntervalSince($0) }
         liveSince = nil
-        if !visible.isEmpty { staleFromPrevious = visible.union(staleFromPrevious ?? []) }
-        visible.removeAll()
-        return (fatal, stable)
+        entities.disconnected()
+        return (end, liveFor)
     }
 
     private func receiveLoop(_ ws: URLSessionWebSocketTask) async throws {
-        activeChildren += 1
-        defer { activeChildren -= 1 }
         while true {
             let message: URLSessionWebSocketTask.Message
             do {
                 message = try await ws.receive()
             } catch {
-                // SAFE-7: the Error frame can be lost; the close reason says the same.
-                if ws.closeReason == Data("suspended".utf8) {
-                    suspensionBroadcast.send(())
-                    throw ConnectionEnd.fatal
-                }
-                throw error
+                // The Error frame before a close can be lost; the close reason says the same.
+                throw ConnectionEnd(closeReason: ws.closeReason)
             }
             lastReceived = .now
             guard case .data(let data) = message,
@@ -335,46 +291,35 @@ public actor LiveRealtimeService: RealtimeService {
     }
 
     private func sendLoop(_ ws: URLSessionWebSocketTask, _ frames: AsyncStream<Waypoints_V1_ClientFrame>) async throws {
-        activeChildren += 1
-        defer { activeChildren -= 1 }
         for await frame in frames {
             let data: Data = try frame.serializedBytes()
             try await ws.send(.data(data))
-            framesSent += 1
         }
     }
 
     /// Pings every 25 s (the stationary heartbeat of plan 3.3) and gives up on a silent socket.
     private func heartbeat() async throws {
-        activeChildren += 1
-        defer { activeChildren -= 1 }
         while true {
             try await Task.sleep(for: Self.heartbeatInterval)
-            if Date.now.timeIntervalSince(lastReceived) > Self.silenceLimit { throw ConnectionEnd.timeout }
+            if Date.now.timeIntervalSince(lastReceived) > Self.silenceLimit { throw ConnectionEnd.retry }
             outbox?.yield(WireMapping.ping())
         }
     }
 
     private func handle(_ frame: Waypoints_V1_ServerFrame) throws {
         switch frame.body {
-        case .welcome(let welcome):
-            uid = welcome.uid
+        case .welcome:
             liveSince = .now
             setState(.live)
-            outbox?.yield(WireMapping.ping())
         case .batch(let batch):
-            handle(batch)
-        case .pong(let pong):
-            roundTrip = max(0, Date.now.timeIntervalSince(WireMapping.date(ms: pong.clientMs)))
+            for event in entities.apply(batch) { eventBroadcast.send(event) }
+        case .pong:
+            break // receiving it is the point: `lastReceived` moved
         case .error(let error):
-            // The server closes after errors it considers terminal; only a protocol mismatch is
-            // not worth retrying. UNAUTHORIZED retries with a freshly refreshed token.
-            if error.code == .protocolVersion { throw ConnectionEnd.fatal }
-            // SAFE-7: a suspended account is refused on connect and closed while open. Retrying
-            // cannot help; tell the shell, which signs out.
-            if error.code == .unauthorized && error.message == "suspended" {
-                suspensionBroadcast.send(())
-                throw ConnectionEnd.fatal
+            switch ErrorAction(error) {
+            case .ignore: break
+            case .dropConvoy: convoy = nil; setConvoy(nil)
+            case .end(let end): throw end
             }
         case .convoy(let state):
             let model = WireMapping.convoy(state)
@@ -386,26 +331,6 @@ public actor LiveRealtimeService: RealtimeService {
             if let event = WireMapping.mapEvent(event) { eventBroadcast.send(.mapEvent(event)) }
         case nil:
             break
-        }
-    }
-
-    private func handle(_ batch: Waypoints_V1_Batch) {
-        var gone = batch.gone
-        if let stale = staleFromPrevious {
-            staleFromPrevious = nil
-            gone += stale.subtracting(batch.updates.map(\.uid))
-        }
-        if !batch.updates.isEmpty {
-            entityUpdatesReceived += batch.updates.count
-            visible.formUnion(batch.updates.map(\.uid))
-            eventBroadcast.send(.entities(batch.updates.map(WireMapping.entity)))
-        }
-        if !gone.isEmpty {
-            visible.subtract(gone)
-            eventBroadcast.send(.gone(gone))
-        }
-        if !batch.aggregates.isEmpty {
-            eventBroadcast.send(.aggregates(batch.aggregates.map(WireMapping.aggregate)))
         }
     }
 
@@ -425,6 +350,25 @@ public actor LiveRealtimeService: RealtimeService {
 
     private func zonesChanged(_ zones: [HomeZone]) {
         self.zones = zones
-        outbox?.yield(WireMapping.homeZones(zones))
+        flushZones()
+    }
+
+    /// Sends the current zones now, or once the throttle allows. With no socket the next
+    /// handshake carries them.
+    private func flushZones() {
+        zonesFlush?.cancel()
+        zonesFlush = nil
+        guard let outbox else { return }
+        let wait = zoneThrottle.delay(now: .now)
+        guard wait > 0 else {
+            zoneThrottle.lastSent = .now
+            outbox.yield(WireMapping.homeZones(zones))
+            return
+        }
+        zonesFlush = Task {
+            try? await Task.sleep(for: .seconds(wait))
+            if Task.isCancelled { return }
+            self.flushZones()
+        }
     }
 }

@@ -46,20 +46,15 @@ struct VoteBody: Encodable, Sendable { var stillThere: Bool }
 /// `DELETE /v1/meets/{id}` with `scope: "following"` also cancels later occurrences (MEET-12).
 struct CancelMeetBody: Encodable, Sendable { var scope: String }
 struct InviteBody: Encodable, Sendable { var userIds: [UserID] }
-/// `POST /v1/eta` (NAV-15). `meet_id` is sent as null when absent.
+/// `POST /v1/eta` (NAV-15). `meet_id` is omitted when absent.
 struct ETABody: Encodable, Sendable {
     var recipients: [UserID]; var destination: String; var arriveAt: Date; var meetId: MeetID?
-    enum CodingKeys: String, CodingKey { case recipients, destination, arriveAt, meetId }
-    func encode(to encoder: any Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(recipients, forKey: .recipients)
-        try c.encode(destination, forKey: .destination)
-        try c.encode(arriveAt, forKey: .arriveAt)
-        try c.encodeIfPresent(meetId, forKey: .meetId)
-    }
 }
 struct JoinConvoyBody: Encodable, Sendable { var joinCode: String }
-struct VoiceBody: Encodable, Sendable { var channelId: ChannelID }
+/// The gateway names the LiveKit room `ch_<channel_id>` from this string and the occupants
+/// query from `ChannelID.description`, so both must be the lowercase form (`JSONEncoder`
+/// writes a bare `UUID` uppercase).
+struct VoiceBody: Encodable, Sendable { var channelId: String }
 struct ConvoyVoiceBody: Encodable, Sendable { var convoyId: ConvoyID }
 struct PointDTO: Codable, Sendable { var lat: Double; var lng: Double }
 
@@ -113,15 +108,14 @@ struct ReportDTO: Decodable, Sendable {
     var lat: Double
     var lng: Double
     var note: String?
-    var confirmations: Int?
+    var confirmations: Int
     var expiresAt: Date?
-    var permanent: Bool?
-    var createdAt: Date?
+    var permanent: Bool
+    var createdAt: Date
 
     var model: Report {
         Report(id: id, authorID: authorId, kind: kind, coordinate: Coordinate(latitude: lat, longitude: lng), note: note,
-               confirmations: confirmations ?? 1, expiresAt: expiresAt, permanent: permanent ?? (expiresAt == nil),
-               createdAt: createdAt ?? .now)
+               confirmations: confirmations, expiresAt: expiresAt, permanent: permanent, createdAt: createdAt)
     }
 }
 
@@ -136,11 +130,11 @@ struct MeetDTO: Decodable, Sendable {
     var placeName: String
     var startsAt: Date
     var endsAt: Date
-    var details: String?
+    var details: String
     var visibility: MeetVisibility
     var teamId: TeamID?
     var cancelledAt: Date?
-    var createdAt: Date?
+    var createdAt: Date
     var recurrence: MeetRecurrence?
     var seriesId: UUID?
     var destination: PlaceDTO?
@@ -150,8 +144,8 @@ struct MeetDTO: Decodable, Sendable {
 
     var model: Meet {
         Meet(id: id, hostID: hostId, title: title, kind: kind, coordinate: Coordinate(latitude: lat, longitude: lng),
-             placeName: placeName, startsAt: startsAt, endsAt: endsAt, details: details ?? "", visibility: visibility,
-             teamID: teamId, cancelledAt: cancelledAt, createdAt: createdAt ?? .now,
+             placeName: placeName, startsAt: startsAt, endsAt: endsAt, details: details, visibility: visibility,
+             teamID: teamId, cancelledAt: cancelledAt, createdAt: createdAt,
              recurrence: recurrence, seriesID: seriesId, destination: destination?.model, roadID: roadId,
              winnerCarID: winnerCarId, capacity: capacity)
     }
@@ -162,19 +156,20 @@ struct ConvoyDTO: Decodable, Sendable {
     struct Regroup: Decodable, Sendable { var lat: Double; var lng: Double; var setAt: Date }
     var id: ConvoyID
     var leaderUid: RealtimeUID
-    var memberUids: [RealtimeUID]
+    /// Go writes an empty member list as `null`.
+    var memberUids: [RealtimeUID]?
     var destination: PlaceDTO?
     /// Encoded polyline text.
-    var routePolyline: String?
+    var routePolyline: String
     var regroup: Regroup?
-    var ended: Bool?
+    var ended: Bool
 
     var model: ConvoyState {
-        ConvoyState(id: id, leaderUID: leaderUid, memberUIDs: memberUids, destination: destination?.model,
-                    routePolyline: Data((routePolyline ?? "").utf8),
+        ConvoyState(id: id, leaderUID: leaderUid, memberUIDs: memberUids ?? [], destination: destination?.model,
+                    routePolyline: Data(routePolyline.utf8),
                     regroup: regroup.map { ConvoyRegroup(coordinate: Coordinate(latitude: $0.lat, longitude: $0.lng),
                                                          setAt: $0.setAt) },
-                    ended: ended ?? false)
+                    ended: ended)
     }
 }
 
@@ -200,21 +195,22 @@ struct HelpDTO: Decodable, Sendable {
     var lat: Double
     var lng: Double
     var note: String?
-    var showNearby: Bool?
+    var showNearby: Bool
     var displayName: String?
     var carLabel: String?
     var expiresAt: Date
-    var createdAt: Date?
-    var mine: Bool?
-    var coming: Bool?
+    var createdAt: Date
+    var mine: Bool
+    var coming: Bool
+    /// Go writes an empty list as `null`; only the requester gets names.
     var responders: [Responder]?
-    var responderCount: Int?
+    var responderCount: Int
 
     var model: HelpRequest {
         HelpRequest(id: id, requesterID: requesterId, kind: kind, coordinate: Coordinate(latitude: lat, longitude: lng),
-                    note: note, showNearby: showNearby ?? false, displayName: displayName, carLabel: carLabel,
-                    expiresAt: expiresAt, createdAt: createdAt ?? .now, isMine: mine ?? false, isComing: coming ?? false,
+                    note: note, showNearby: showNearby, displayName: displayName, carLabel: carLabel,
+                    expiresAt: expiresAt, createdAt: createdAt, isMine: mine, isComing: coming,
                     responders: (responders ?? []).map { HelpResponder(userID: $0.userId, displayName: $0.displayName) },
-                    responderCount: responderCount ?? 0)
+                    responderCount: responderCount)
     }
 }
