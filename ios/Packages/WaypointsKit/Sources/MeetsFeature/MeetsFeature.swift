@@ -309,12 +309,20 @@ struct CreateMeet: View {
         }
     }
 
+    /// Fills an empty Place with the name at the map's center.
     private func resolvePlace() {
-        let loc = CLLocation(latitude: center.latitude, longitude: center.longitude)
-        CLGeocoder().reverseGeocodeLocation(loc) { marks, _ in
-            let name = marks?.first.map { $0.name ?? $0.locality ?? "" } ?? ""
-            MainActor.assumeIsolated { if place.isEmpty { place = name } }
+        let c = Coordinate(latitude: center.latitude, longitude: center.longitude)
+        Task {
+            let name = await Self.placeName(c)
+            if place.isEmpty { place = name }
         }
+    }
+
+    // MapKit's results aren't Sendable: these run nonisolated so they never cross to the main actor.
+
+    nonisolated private static func placeName(_ c: Coordinate) async -> String {
+        let mark = try? await CLGeocoder().reverseGeocodeLocation(CLLocation(latitude: c.latitude, longitude: c.longitude)).first
+        return mark.map { $0.name ?? $0.locality ?? "" } ?? ""
     }
 
     /// The cruise's end point (MEET-13): the existing one when the name is unchanged, else geocoded near the meet.
@@ -322,18 +330,15 @@ struct CreateMeet: View {
         let name = destName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard kind == .cruise, !name.isEmpty else { return .some(nil) }
         if let d = editing?.destination, d.name == name { return d }
-        guard let c = await Self.locate(name, near: center) else { return nil }
+        guard let c = await Self.locate(name, near: Coordinate(latitude: center.latitude, longitude: center.longitude)) else { return nil }
         return ConvoyDestination(coordinate: c, name: name)
     }
 
-    private static func locate(_ query: String, near: CLLocationCoordinate2D) async -> Coordinate? {
-        await withCheckedContinuation { (done: CheckedContinuation<Coordinate?, Never>) in
-            let region = CLCircularRegion(center: near, radius: 150_000, identifier: "meet")
-            CLGeocoder().geocodeAddressString(query, in: region) { marks, _ in
-                let c = marks?.first?.location?.coordinate
-                done.resume(returning: c.map { Coordinate(latitude: $0.latitude, longitude: $0.longitude) })
-            }
-        }
+    nonisolated private static func locate(_ query: String, near: Coordinate) async -> Coordinate? {
+        let region = CLCircularRegion(center: CLLocationCoordinate2D(latitude: near.latitude, longitude: near.longitude),
+                                      radius: 150_000, identifier: "meet")
+        let c = try? await CLGeocoder().geocodeAddressString(query, in: region).first?.location?.coordinate
+        return c.map { Coordinate(latitude: $0.latitude, longitude: $0.longitude) }
     }
 
     private func save() {
@@ -410,14 +415,17 @@ struct MeetDetail: View {
                 if m.cancelledAt == nil { rsvpControl }
                 if let error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
                 // One sodium fill: Roll out takes it when the host can roll, Directions otherwise.
-                if canRollOut(m) {
+                if MeetFormat.canRollOut(m, me: me, hasRoad: road != nil) {
                     PrimaryButton("Roll out", isLoading: rolling) { rollOut(m) }
                     if let rollError { Text(verbatim: rollError).typeStyle(.foot).foregroundStyle(Color.brake) }
                     SecondaryButton("Directions") { env.router.open(.navigate(to: m.coordinate, name: m.placeName)) }
                 } else {
                     PrimaryButton("Directions") { env.router.open(.navigate(to: m.coordinate, name: m.placeName)) }
-                    if canStartConvoy(m) {
-                        SecondaryButton("Start a convoy", isLoading: rolling) { startConvoy(m) }
+                    if mine == .going, m.cancelledAt == nil {
+                        // MEET-16: anyone Going for whom Roll out isn't theirs.
+                        SecondaryButton("Start a convoy", isLoading: rolling) {
+                            startConvoy(m, to: ConvoyDestination(coordinate: m.coordinate, name: m.placeName), route: nil)
+                        }
                         if let rollError { Text(verbatim: rollError).typeStyle(.foot).foregroundStyle(Color.brake) }
                     }
                 }
@@ -449,13 +457,13 @@ struct MeetDetail: View {
                 rsvp(.going, car: car)
             }
         }
-        .confirmationDialog("Cancel this meet? \(rsvps.count) people who RSVP'd will be told.", isPresented: $confirmCancel,
+        .confirmationDialog(Text("Cancel this meet? \(rsvps.count) people who RSVP'd will be told.", bundle: .module), isPresented: $confirmCancel,
                             titleVisibility: .visible) {
             if meet?.seriesID != nil {
-                Button("This meet", role: .destructive) { cancel(following: false) }
-                Button("This and every one after", role: .destructive) { cancel(following: true) }
+                Button(String(localized: "This meet", bundle: .module), role: .destructive) { cancel(following: false) }
+                Button(String(localized: "This and every one after", bundle: .module), role: .destructive) { cancel(following: true) }
             } else {
-                Button("Cancel meet", role: .destructive) { cancel(following: false) }
+                Button(String(localized: "Cancel meet", bundle: .module), role: .destructive) { cancel(following: false) }
             }
         }
         .sheet(isPresented: $showGoing) {
@@ -502,18 +510,18 @@ struct MeetDetail: View {
                     if let url = Route.meet(m.id).shareURL {
                         if let shareCard {
                             // LINK-5: the card image with the link alongside it.
-                            ShareLink("Share", item: Image(uiImage: shareCard), message: Text(verbatim: url.absoluteString),
+                            ShareLink(String(localized: "Share", bundle: .module), item: Image(uiImage: shareCard), message: Text(verbatim: url.absoluteString),
                                       preview: SharePreview(m.title, image: Image(uiImage: shareCard)))
                         } else {
-                            ShareLink("Share", item: url)
+                            ShareLink(String(localized: "Share", bundle: .module), item: url)
                         }
                     }
-                    Button("Add to Calendar") { Task { await addToCalendar(m) } }
+                    Button(String(localized: "Add to Calendar", bundle: .module)) { Task { await addToCalendar(m) } }
                     if m.hostID == me {
-                        Button("Edit") { editing = true }
-                        Button("Cancel meet", role: .destructive) { confirmCancel = true }
+                        Button(String(localized: "Edit", bundle: .module)) { editing = true }
+                        Button(String(localized: "Cancel meet", bundle: .module), role: .destructive) { confirmCancel = true }
                     } else {
-                        Button("Report") { env.router.open(.reportContent(ContentRef(kind: .meet, id: m.id.description))) }
+                        Button(String(localized: "Report", bundle: .module)) { env.router.open(.reportContent(ContentRef(kind: .meet, id: m.id.description))) }
                     }
                 } label: { Image.symbol(Symbol.more).foregroundStyle(Color.chalk).frame(width: Size.hitTarget, height: Size.hitTarget) }
                 .accessibilityLabel(Text("More options", bundle: .module))
@@ -565,8 +573,7 @@ struct MeetDetail: View {
     @ViewBuilder private func capacity(_ m: Meet) -> some View {
         if let cap = m.capacity {
             let count = rsvps.filter { $0.status == .going }.count
-            let waiting = rsvps.filter { $0.status == .waitlist }
-                .sorted { $0.waitlistedAt ?? .distantPast < $1.waitlistedAt ?? .distantPast }
+            let waiting = MeetFormat.waitlist(rsvps)
             VStack(alignment: .leading, spacing: Space.s2) {
                 HStack(spacing: Space.s12) {
                     Text("\(count) of \(cap) cars", bundle: .module).typeStyle(.bodyStrong).foregroundStyle(Color.chalk)
@@ -613,9 +620,7 @@ struct MeetDetail: View {
     @ViewBuilder private var venue: some View {
         if let n = notes.first {
             VStack(alignment: .leading, spacing: Space.s2) {
-                Text("Entrance: \(n.entrance.rawValue)", bundle: .module).typeStyle(.sub).foregroundStyle(Color.chalk)
-                Text("Lot: \(n.lotSize.rawValue)", bundle: .module).typeStyle(.sub).foregroundStyle(Color.chalk)
-                (n.lit ? Text("Lit: yes", bundle: .module) : Text("Lit: no", bundle: .module)).typeStyle(.sub).foregroundStyle(Color.chalk)
+                Text(verbatim: MeetFormat.venue(n)).typeStyle(.sub).foregroundStyle(Color.chalk)
             }
         }
         QuietButton("Add what you know") { addNote = true }
@@ -671,50 +676,23 @@ struct MeetDetail: View {
         }
     }
 
-    /// MEET-13: the host of a cruise with a destination or a saved road sees "Roll out" from shortly before the start.
-    private func canRollOut(_ m: Meet) -> Bool {
-        m.hostID == me && m.kind == .cruise && m.cancelledAt == nil && (m.destination != nil || road != nil)
-            && m.startsAt.addingTimeInterval(-MeetReminder.lead / 2) <= .now && .now < m.endsAt
-    }
-
-    /// Starts a convoy named for the meet on its road and to its destination (the road's end when
-    /// there is none), invites everyone Going, joins the host, then opens it.
+    /// MEET-13: a convoy on the meet's road, to its destination or else the road's end.
     private func rollOut(_ m: Meet) {
+        let roadEnd = road.flatMap { r in r.path.last.map { ConvoyDestination(coordinate: $0, name: r.name) } }
+        startConvoy(m, to: m.destination ?? roadEnd, route: road.map { Polyline.encode($0.path) })
+    }
+
+    /// Starts a convoy named for the meet, joins it, invites everyone else Going, then opens it.
+    private func startConvoy(_ m: Meet, to destination: ConvoyDestination?, route: String?) {
         rolling = true
         rollError = nil
         Task {
             do {
-                let roadEnd = road.flatMap { r in r.path.last.map { ConvoyDestination(coordinate: $0, name: r.name) } }
-                let invite = try await env.gateway.createConvoy(name: String(m.title.prefix(40)),
-                                                                destination: m.destination ?? roadEnd,
-                                                                routePolyline: road.map { Polyline.encode($0.path) })
+                let invite = try await env.gateway.createConvoy(name: String(m.title.prefix(40)), destination: destination,
+                                                                routePolyline: route)
                 await env.realtime.joinConvoy(invite.id)
                 let going = rsvps.filter { $0.status == .going && $0.userID != me }.map(\.userID)
-                if !going.isEmpty { try? await env.gateway.inviteToConvoy(invite.id, users: going) }
-                done += 1
-                env.router.open(.joinConvoy(code: invite.joinCode))
-            } catch {
-                rollError = String(localized: "Couldn't start the convoy. Check your connection and try again.", bundle: .module)
-            }
-            rolling = false
-        }
-    }
-
-    /// MEET-16: anyone Going sees "Start a convoy" on meets where Roll out isn't theirs (non-hosts, non-cruise kinds).
-    private func canStartConvoy(_ m: Meet) -> Bool {
-        mine == .going && m.cancelledAt == nil && !canRollOut(m)
-    }
-
-    /// Convoy named for the meet, headed to the meet's coordinate, inviting the other Going RSVPs.
-    private func startConvoy(_ m: Meet) {
-        rolling = true
-        rollError = nil
-        Task {
-            do {
-                let invite = try await env.gateway.createConvoy(name: String(m.title.prefix(40)),
-                                                                destination: ConvoyDestination(coordinate: m.coordinate, name: m.placeName))
-                await env.realtime.joinConvoy(invite.id)
-                let going = rsvps.filter { $0.status == .going && $0.userID != me }.map(\.userID)
+                // The convoy exists either way; invites are a courtesy the code also covers.
                 if !going.isEmpty { try? await env.gateway.inviteToConvoy(invite.id, users: going) }
                 done += 1
                 env.router.open(.joinConvoy(code: invite.joinCode))

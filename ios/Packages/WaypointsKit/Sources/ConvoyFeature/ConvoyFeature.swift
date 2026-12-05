@@ -138,7 +138,7 @@ final class ConvoyStore {
         return s.memberUIDs.map { uid in
             let p = positions[uid]
             return Member(uid: uid, name: uid == myUID ? String(localized: "You", bundle: .module)
-                              : (p?.2.isEmpty == false ? p!.2 : String(localized: "Driver", bundle: .module)),
+                              : p.flatMap { $0.2.isEmpty ? nil : $0.2 } ?? String(localized: "Driver", bundle: .module),
                           coordinate: uid == myUID ? me : p?.0, fixAt: uid == myUID ? .now : p?.1)
         }
     }
@@ -257,12 +257,7 @@ final class ConvoyStore {
         guard let id = state?.id, let here = me else { return }
         let request = MKLocalPointsOfInterestRequest(center: here.cl, radius: 3000)
         request.pointOfInterestFilter = MKPointOfInterestFilter(including: [.gasStation, .parking])
-        let found: Coordinate? = await withCheckedContinuation { c in
-            MKLocalSearch(request: request).start { response, _ in
-                let item = response?.mapItems.first?.placemark.coordinate
-                c.resume(returning: item.map { Coordinate(latitude: $0.latitude, longitude: $0.longitude) })
-            }
-        }
+        let found = await firstHit(MKLocalSearch(request: request))?.coordinate
         do {
             try await env.gateway.setConvoyRegroup(id, at: found ?? here)
             splitSince = nil
@@ -294,10 +289,7 @@ final class ConvoyStore {
 
     private func resolveRegroup(_ c: Coordinate) {
         regroupPlace = nil
-        CLGeocoder().reverseGeocodeLocation(CLLocation(latitude: c.latitude, longitude: c.longitude)) { marks, _ in
-            let name = marks?.first?.name
-            MainActor.assumeIsolated { self.regroupPlace = name ?? "the pin" }
-        }
+        Task { regroupPlace = await placeName(c) ?? String(localized: "the pin", bundle: .module) }
     }
 }
 
@@ -323,7 +315,7 @@ struct ConvoyLayer: MapLayerProvider {
                             items.append(MapItem(id: "dest", coordinate: d.coordinate, glyph: "pin", tint: .sodium, title: d.name, priority: 9))
                         }
                         if let r = s.regroup {
-                            items.append(MapItem(id: "regroup", coordinate: r.coordinate, glyph: "pin", tint: .go, title: "Regroup", priority: 10))
+                            items.append(MapItem(id: "regroup", coordinate: r.coordinate, glyph: "pin", tint: .go, title: String(localized: "Regroup", bundle: .module), priority: 10))
                         }
                         // CNV-5: the sodium tick on the leader's marker.
                         if let leader = store.leaderPosition {
@@ -437,7 +429,7 @@ struct ConvoySectionView: View {
                 }
                 if let r = s.regroup {
                     HStack {
-                        Text("Regroup at \(store.regroupPlace ?? "the pin")", bundle: .module).typeStyle(.bodyStrong).foregroundStyle(Color.go)
+                        Text("Regroup at \(store.regroupPlace ?? String(localized: "the pin", bundle: .module))", bundle: .module).typeStyle(.bodyStrong).foregroundStyle(Color.go)
                         Spacer()
                         QuietButton("Directions") { store.env.router.open(.navigate(to: r.coordinate, name: store.regroupPlace)) }
                         if store.isLeader {
@@ -480,13 +472,13 @@ struct ConvoySectionView: View {
                     })
                     .contextMenu {
                         if m.uid != store.myUID {
-                            Button("Report") { Task { await store.report(m) } }
+                            Button(String(localized: "Report", bundle: .module)) { Task { await store.report(m) } }
                         }
                     }
                 }
             }
-            .confirmationDialog("End the convoy for all \(s.memberUIDs.count) drivers?", isPresented: $confirmEnd) {
-                Button("End convoy", role: .destructive) { Task { await store.end() } }
+            .confirmationDialog(Text("End the convoy for all \(s.memberUIDs.count) drivers?", bundle: .module), isPresented: $confirmEnd) {
+                Button(String(localized: "End convoy", bundle: .module), role: .destructive) { Task { await store.end() } }
             }
             .sheet(isPresented: $dropping) { RegroupSheet(store: store) }
             .sheet(isPresented: $changingDestination) { DestinationSheet(store: store) }
@@ -624,17 +616,7 @@ struct ConvoySheet: View {
     /// Resolves the typed place into the convoy's destination (first local search hit).
     private func findDestination() async {
         guard !place.isEmpty else { destination = nil; return }
-        let request = MKLocalSearch.Request()
-        request.naturalLanguageQuery = place
-        let found: ConvoyDestination? = await withCheckedContinuation { done in
-            MKLocalSearch(request: request).start { response, _ in
-                let item = response?.mapItems.first
-                let c = item?.placemark.coordinate
-                let name = item?.name ?? ""
-                done.resume(returning: c.map { ConvoyDestination(coordinate: Coordinate(latitude: $0.latitude, longitude: $0.longitude), name: name) })
-            }
-        }
-        if let found { destination = found }
+        if let found = await search(place, near: nil) { destination = found }
     }
 
     /// CNV-14: a loop chip sets the destination to the loop's end, named for the loop;
@@ -707,7 +689,7 @@ struct RegroupSheet: View {
         error = nil
         Task {
             defer { working = false }
-            let found: Coordinate? = if searching { await find() } else { store.me }
+            let found: Coordinate? = if searching { await search(place, near: store.me)?.coordinate } else { store.me }
             guard let point = found else {
                 error = searching ? String(localized: "No place found. Try another search.", bundle: .module)
                     : String(localized: "Couldn't find your location. Search for a place instead.", bundle: .module)
@@ -722,18 +704,6 @@ struct RegroupSheet: View {
         }
     }
 
-    /// First local search hit for the typed place, near the driver.
-    private func find() async -> Coordinate? {
-        let request = MKLocalSearch.Request()
-        request.naturalLanguageQuery = place
-        if let me = store.me { request.region = MKCoordinateRegion(center: me.cl, latitudinalMeters: 50_000, longitudinalMeters: 50_000) }
-        return await withCheckedContinuation { done in
-            MKLocalSearch(request: request).start { response, _ in
-                let c = response?.mapItems.first?.placemark.coordinate
-                done.resume(returning: c.map { Coordinate(latitude: $0.latitude, longitude: $0.longitude) })
-            }
-        }
-    }
 }
 
 /// The leader picks a new shared destination by place search (CNV-7); same search flow as starting a convoy.
@@ -764,7 +734,7 @@ struct DestinationSheet: View {
         error = nil
         Task {
             defer { working = false }
-            guard let found = await find() else {
+            guard let found = await search(place, near: store.me) else {
                 error = String(localized: "No place found. Try another search.", bundle: .module)
                 return
             }
@@ -776,20 +746,28 @@ struct DestinationSheet: View {
             }
         }
     }
+}
 
-    /// First local search hit for the typed place, near the driver.
-    private func find() async -> ConvoyDestination? {
-        let request = MKLocalSearch.Request()
-        request.naturalLanguageQuery = place
-        if let me = store.me { request.region = MKCoordinateRegion(center: me.cl, latitudinalMeters: 50_000, longitudinalMeters: 50_000) }
-        return await withCheckedContinuation { done in
-            MKLocalSearch(request: request).start { response, _ in
-                let item = response?.mapItems.first
-                let c = item?.placemark.coordinate
-                done.resume(returning: c.map { ConvoyDestination(coordinate: Coordinate(latitude: $0.latitude, longitude: $0.longitude), name: item?.name ?? "") })
-            }
-        }
-    }
+// MapKit's responses aren't Sendable: these run nonisolated so they never cross to the main actor.
+
+/// The first hit of a local search, named for the place it found.
+nonisolated func firstHit(_ search: MKLocalSearch) async -> ConvoyDestination? {
+    guard let item = try? await search.start().mapItems.first else { return nil }
+    let c = item.placemark.coordinate
+    return ConvoyDestination(coordinate: Coordinate(latitude: c.latitude, longitude: c.longitude), name: item.name ?? "")
+}
+
+/// The first hit for a typed place, within 50 km of `near` when it is known.
+nonisolated func search(_ query: String, near: Coordinate?) async -> ConvoyDestination? {
+    let request = MKLocalSearch.Request()
+    request.naturalLanguageQuery = query
+    if let near { request.region = MKCoordinateRegion(center: near.cl, latitudinalMeters: 50_000, longitudinalMeters: 50_000) }
+    return await firstHit(MKLocalSearch(request: request))
+}
+
+/// The name of the place at a coordinate.
+nonisolated func placeName(_ c: Coordinate) async -> String? {
+    try? await CLGeocoder().reverseGeocodeLocation(CLLocation(latitude: c.latitude, longitude: c.longitude)).first?.name
 }
 
 extension Coordinate {

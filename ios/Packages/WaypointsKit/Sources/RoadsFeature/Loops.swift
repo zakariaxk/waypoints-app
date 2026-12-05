@@ -236,8 +236,8 @@ struct LoopDetail: View {
                 }
                 if let loop, !mine, !blocked {
                     Menu {
-                        Button("Report") { env.router.open(.reportContent(ContentRef(kind: .user, id: loop.ownerID.description))) }
-                        Button("Block", role: .destructive) { block(loop.ownerID) }
+                        Button(String(localized: "Report", bundle: .module)) { env.router.open(.reportContent(ContentRef(kind: .user, id: loop.ownerID.description))) }
+                        Button(String(localized: "Block", bundle: .module), role: .destructive) { block(loop.ownerID) }
                     } label: { Image.symbol(Symbol.more).foregroundStyle(Color.chalk).frame(minWidth: Size.hitTarget, minHeight: Size.hitTarget) }
                     .accessibilityLabel(Text("More options", bundle: .module))
                 }
@@ -347,18 +347,7 @@ struct LoopDetail: View {
         roads = list
         if !list.isEmpty {
             let path = Polyline.path(of: list)
-            drivenCount = await Task.detached(priority: .utility) { Self.drivenCount(on: path) }.value
-        }
-    }
-
-    /// ROAD-11: the ROAD-10 rule on the loop's joined path — a saved drive counts once when
-    /// at least two of its points are within 100 m of it (sampled to keep it cheap). Reads
-    /// files off-actor.
-    nonisolated private static func drivenCount(on path: [Coordinate]) -> Int {
-        let step = max(1, path.count / 200)
-        let sampled = stride(from: 0, to: path.count, by: step).map { path[$0] }
-        return DriveRecorder.load().count { d in
-            d.points.filter { p in sampled.contains(where: { p.distance(to: $0) < 100 }) }.count >= 2
+            drivenCount = await Task.detached(priority: .utility) { DrivenGrid.timesDriven(path, in: DriveRecorder.load()) }.value
         }
     }
 
@@ -366,7 +355,7 @@ struct LoopDetail: View {
     private func share(_ loop: RoadLoop) {
         Task {
             let owner = try? await env.profiles.profile(loop.ownerID)
-            let image = await LoopShare.render(name: loop.name, roads: roads, handle: owner?.handle, scale: displayScale)
+            let image = LoopShare.render(name: loop.name, roads: roads, handle: owner?.handle, scale: displayScale)
             if let image { shared = SharedImage(image: image) }
         }
     }

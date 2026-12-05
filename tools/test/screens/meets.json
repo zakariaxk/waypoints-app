@@ -1,9 +1,11 @@
 {
-  "meet": {},
-  "meet-start": {},
-  "meet-capacity": {},
-  "convoy": {},
-  "convoy-regroup": {},
-  "loop": {},
-  "loop-edit": {}
+  "meet": {"expect": ["Hosted by", "Going", "Maybe", "Can't", "Directions", "More options", "DISCUSSION", "Add a comment", "Send"],
+           "absent": ["entrance: flat", "Lot: medium"], "buttons": 6},
+  "meet-start": {"expect": ["Start a meet", "Place", "What is it?", "Now", "Tonight 8 PM", "Pick a time", "Repeats", "Who can see it", "Car limit", "Start meet"],
+                 "buttons": 8},
+  "meet-capacity": {"expect": [" cars", "Going", "Directions", "DISCUSSION"], "buttons": 4},
+  "convoy": {"expect": ["Join convoy", "Code", "Everyone in the convoy sees your exact location until you leave."], "buttons": 1},
+  "convoy-regroup": {"expect": ["Regroup", "Regroup there", "Regroup here", "Place"], "buttons": 2},
+  "loop": {"expect": ["Drive it", "Send to convoy", "Share loop"], "buttons": 3},
+  "loop-edit": {"expect": ["Edit loop", "In this loop, in order", "Your saved roads", "Save loop", "Move", "Remove"], "buttons": 3}
 }

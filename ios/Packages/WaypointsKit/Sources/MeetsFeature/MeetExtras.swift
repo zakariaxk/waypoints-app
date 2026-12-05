@@ -170,7 +170,7 @@ struct MeetShareCard: View {
             .frame(width: Self.width, height: Size.row * 3)
             .clipped()
             VStack(alignment: .leading, spacing: Space.s4) {
-                Text(MeetFormat.kindTitle(meet.kind)).typeStyle(.label).foregroundStyle(Color.sodium)
+                Text(MeetFormat.kindTitle(meet.kind), bundle: .module).typeStyle(.label).foregroundStyle(Color.sodium)
                 Text(verbatim: meet.title).typeStyle(.title).foregroundStyle(Color.chalk)
                 Text(readout: meet.startsAt.formatted(.dateTime.weekday(.wide).month().day().hour().minute()), token: .readoutM)
                     .foregroundStyle(Color.chalk)
@@ -199,17 +199,15 @@ struct MeetShareCard: View {
         return renderer.uiImage
     }
 
-    private static func snapshot(_ c: Coordinate, size: CGSize) async -> UIImage? {
+    /// Nonisolated: the snapshot isn't Sendable, so it stays off the main actor; only the image crosses.
+    nonisolated private static func snapshot(_ c: Coordinate, size: CGSize) async -> UIImage? {
         let options = MKMapSnapshotter.Options()
         options.region = MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: c.latitude, longitude: c.longitude),
                                             latitudinalMeters: 1200, longitudinalMeters: 1200)
         options.size = size
         options.traitCollection = UITraitCollection(userInterfaceStyle: .dark)
         options.pointOfInterestFilter = .excludingAll
-        let snapshotter = MKMapSnapshotter(options: options)
-        return await withCheckedContinuation { (done: CheckedContinuation<UIImage?, Never>) in
-            snapshotter.start { snap, _ in done.resume(returning: snap?.image) }
-        }
+        return try? await MKMapSnapshotter(options: options).start().image
     }
 }
 
@@ -279,6 +277,42 @@ extension MeetFormat {
     }
 }
 
+// MARK: MEET-7 venue notes
+
+extension MeetFormat {
+    /// "Flat entrance · Medium lot · Lit at night".
+    static func venue(_ n: VenueNote) -> String {
+        let entrance = switch n.entrance {
+        case .flat: String(localized: "Flat entrance", bundle: .module)
+        case .moderate: String(localized: "Moderate entrance", bundle: .module)
+        case .steep: String(localized: "Steep entrance", bundle: .module)
+        }
+        let lot = switch n.lotSize {
+        case .small: String(localized: "Small lot", bundle: .module)
+        case .medium: String(localized: "Medium lot", bundle: .module)
+        case .large: String(localized: "Large lot", bundle: .module)
+        }
+        let lit = n.lit ? String(localized: "Lit at night", bundle: .module) : String(localized: "Not lit", bundle: .module)
+        return [entrance, lot, lit].joined(separator: " · ")
+    }
+}
+
+// MARK: MEET-13, MEET-15 rules
+
+extension MeetFormat {
+    /// MEET-15: the waitlist in line order, earliest first.
+    static func waitlist(_ rsvps: [MeetRSVP]) -> [MeetRSVP] {
+        rsvps.filter { $0.status == .waitlist }.sorted { $0.waitlistedAt ?? .distantPast < $1.waitlistedAt ?? .distantPast }
+    }
+
+    /// MEET-13: the host of a live-or-imminent cruise with a destination or a saved road may
+    /// Roll out, from 15 minutes before the start until it ends.
+    static func canRollOut(_ m: Meet, me: UserID?, hasRoad: Bool, now: Date = .now) -> Bool {
+        m.hostID == me && m.kind == .cruise && m.cancelledAt == nil && (m.destination != nil || hasRoad)
+            && m.startsAt.addingTimeInterval(-MeetReminder.lead / 2) <= now && now < m.endsAt
+    }
+}
+
 // MARK: SOC-10 friends going
 
 extension MeetFormat {
@@ -343,6 +377,7 @@ struct MeetDiscussion: View {
     @State private var me: UserID?
     @State private var problem: String?
     @State private var loaded = false
+    @State private var loadFailed = false
     @State private var sending = false
 
     var body: some View {
@@ -350,6 +385,9 @@ struct MeetDiscussion: View {
             SectionLabel("DISCUSSION")
             if !loaded {
                 SkeletonRow()
+            } else if loadFailed {
+                Text("Couldn't load comments. Check your connection and try again.", bundle: .module)
+                    .typeStyle(.foot).foregroundStyle(Color.brake)
             } else if comments.isEmpty {
                 Text("No comments yet.", bundle: .module).typeStyle(.sub).foregroundStyle(Color.dust)
             }
@@ -360,8 +398,8 @@ struct MeetDiscussion: View {
             HStack(alignment: .bottom, spacing: Space.s8) {
                 Field("Comment", text: $draft, prompt: "Add a comment", limit: 300)
                 IconButton(Symbol.send, label: "Send") {
-                    let text = draft
-                    guard !sending else { return }
+                    let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !sending, !text.isEmpty else { return }
                     sending = true
                     Task {
                         defer { sending = false }
@@ -381,7 +419,7 @@ struct MeetDiscussion: View {
                         await load()
                     }
                 }
-                .disabled(draft.isEmpty || sending)
+                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || sending)
                 .padding(.bottom, Space.s4)
             }
         }
@@ -389,15 +427,16 @@ struct MeetDiscussion: View {
     }
 
     private func load() async {
-        if let list = try? await env.meets.comments(on: meet.id) {
+        let list = try? await env.meets.comments(on: meet.id)
+        // A failed reload keeps the comments already shown.
+        loadFailed = list == nil && comments.isEmpty
+        if let list {
             // SAFE-3: comments and authors the user reported stay hidden for them.
             let hidden = (try? await env.safety.reportedTargets()) ?? []
             comments = list.filter {
                 !hidden.contains(ContentRef(kind: .comment, id: $0.id.description))
                     && !hidden.contains(ContentRef(kind: .user, id: $0.authorID.description))
             }
-        } else if problem == nil {
-            problem = String(localized: "Couldn't load comments. Check your connection and try again.", bundle: .module)
         }
         loaded = true
         for p in (try? await env.profiles.profiles(Array(Set(comments.map(\.authorID))))) ?? [] { authors[p.userID] = p }
@@ -411,8 +450,8 @@ struct MeetDiscussion: View {
             leading: { Avatar(name: a?.displayName ?? "", url: a?.avatarPath.map { env.media.publicURL(bucket: .avatars, path: $0) }, size: .s28) })
             .contextMenu {
                 if c.authorID != me {
-                    Button("Report") { env.router.open(.reportContent(ContentRef(kind: .comment, id: c.id.description))) }
-                    Button("Block", role: .destructive) {
+                    Button(String(localized: "Report", bundle: .module)) { env.router.open(.reportContent(ContentRef(kind: .comment, id: c.id.description))) }
+                    Button(String(localized: "Block", bundle: .module), role: .destructive) {
                         Task {
                             do {
                                 try await env.safety.block(c.authorID)
@@ -424,7 +463,7 @@ struct MeetDiscussion: View {
                     }
                 }
                 if c.authorID == me || meet.hostID == me {
-                    Button("Delete", role: .destructive) {
+                    Button(String(localized: "Delete", bundle: .module), role: .destructive) {
                         Task {
                             do {
                                 try await env.meets.deleteMeetComment(c.id)

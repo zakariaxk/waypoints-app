@@ -150,6 +150,16 @@ enum DrivenGrid {
     }
 
     static func driven() -> Set<Cell> { DriveRecorder.load().reduce(into: Set<Cell>()) { $0.formUnion(cells(along: $1.points)) } }
+
+    /// ROAD-10, ROAD-11: a drive counts once when at least two of its points are within 100 m
+    /// of the path, sampled to about 200 points to keep the comparison cheap.
+    static func timesDriven(_ path: [Coordinate], in drives: [Drive]) -> Int {
+        let step = max(1, path.count / 200)
+        let sampled = stride(from: 0, to: path.count, by: step).map { path[$0] }
+        return drives.count { d in
+            d.points.count { p in sampled.contains { p.distance(to: $0) < 100 } } >= 2
+        }
+    }
 }
 
 /// Shades the cells you have driven in view. Off when drive recording is off.
@@ -274,8 +284,8 @@ struct RoadDetail: View {
                     Spacer()
                     if r.authorID != me {
                         Menu {
-                            Button("Report") { env.router.open(.reportContent(ContentRef(kind: .road, id: r.id.description))) }
-                            Button("Block", role: .destructive) {
+                            Button(String(localized: "Report", bundle: .module)) { env.router.open(.reportContent(ContentRef(kind: .road, id: r.id.description))) }
+                            Button(String(localized: "Block", bundle: .module), role: .destructive) {
                                 Task {
                                     do {
                                         try await env.safety.block(r.authorID)
@@ -365,21 +375,11 @@ struct RoadDetail: View {
                     return (f, RoadFormat.score(r))
                 }
                 let path = r.path
-                drivenCount = await Task.detached(priority: .utility) { Self.drivenCount(on: path) }.value
+                drivenCount = await Task.detached(priority: .utility) { DrivenGrid.timesDriven(path, in: DriveRecorder.load()) }.value
             }
         }
         failed = road == nil
         if let mine = try? await env.roads.myRating(for: roadID) { rating = mine }
-    }
-
-    /// ROAD-10: a saved drive counts once when at least two of its points are within 100 m
-    /// of the road path (sampled to keep the comparison cheap). Reads files off-actor.
-    nonisolated private static func drivenCount(on path: [Coordinate]) -> Int {
-        let step = max(1, path.count / 200)
-        let sampled = stride(from: 0, to: path.count, by: step).map { path[$0] }
-        return DriveRecorder.load().count { d in
-            d.points.filter { p in sampled.contains(where: { p.distance(to: $0) < 100 }) }.count >= 2
-        }
     }
 
     private func bar(_ title: LocalizedStringKey, _ value: Double, count: Int) -> some View {
@@ -413,7 +413,7 @@ struct RatingSteppers: View {
         }
     }
     private func stepper(_ t: LocalizedStringKey, _ v: Binding<Int>) -> some View {
-        Row(Text(t), trailing: {
+        Row(Text(t, bundle: .module), trailing: {
             Stepper(value: v, in: 1...5) { Text(verbatim: "\(v.wrappedValue)").typeStyle(.readoutM) }
                 .accessibilityLabel(Text(t, bundle: .module))
                 .accessibilityValue(Text("\(v.wrappedValue) of 5", bundle: .module))
@@ -467,14 +467,10 @@ struct ParkedRow: View {
     }
 
     /// City only: the end coordinate is reverse-geocoded once and only the locality is kept.
-    private static func locality(_ c: Coordinate) async -> String {
-        let geocoder = CLGeocoder()
-        return await withCheckedContinuation { cont in
-            geocoder.reverseGeocodeLocation(CLLocation(latitude: c.latitude, longitude: c.longitude)) { @Sendable marks, _ in
-                _ = geocoder
-                cont.resume(returning: marks?.first?.locality ?? "")
-            }
-        }
+    /// Nonisolated so the non-Sendable placemarks never cross to the main actor.
+    nonisolated private static func locality(_ c: Coordinate) async -> String {
+        let marks = try? await CLGeocoder().reverseGeocodeLocation(CLLocation(latitude: c.latitude, longitude: c.longitude))
+        return marks?.first?.locality ?? ""
     }
 }
 
@@ -537,11 +533,14 @@ struct SaveStretch: View {
         }
     }
 
-    private var stretch: [Coordinate] {
-        let n = drive.points.count
-        guard n > 1 else { return drive.points }
-        let a = Int(from * Double(n - 1)), b = max(a + 1, Int(to * Double(n - 1)))
-        return Array(drive.points[a...min(b, n - 1)])
+    private var stretch: [Coordinate] { Self.stretch(drive.points, from: from, to: to) }
+
+    /// The points between the two handles (fractions of the trace), always at least two.
+    static func stretch(_ points: [Coordinate], from: Double, to: Double) -> [Coordinate] {
+        let n = points.count
+        guard n > 1 else { return points }
+        let a = min(Int(from * Double(n - 1)), n - 2), b = max(a + 1, Int(to * Double(n - 1)))
+        return Array(points[a...min(b, n - 1)])
     }
 
     var body: some View {
