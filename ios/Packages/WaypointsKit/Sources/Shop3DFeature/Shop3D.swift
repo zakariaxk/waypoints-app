@@ -15,56 +15,34 @@ public enum Shop3DFeature: FeatureModule {
             return AnyView(ShopRoute(env: env, carID: id))
         }
         #if DEBUG
-        registry.registerDebugScreen("shop") { AnyView(DebugShop(env: env)) }
+        // `waypoints://debug/shop`: the shop on my first car.
+        registry.registerDebugScreen("shop") { AnyView(ShopRoute(env: env, carID: nil)) }
         #endif
     }
 }
 
 /// `Route.shop(carID)`: loads the car, then the shop. Body class from the owner's glyph.
+/// Presented full screen, so it carries its own way out.
 private struct ShopRoute: View {
     let env: AppEnvironment
-    let carID: CarID
+    let carID: CarID?
     @State private var car: Car?
     @State private var shapeClass = "coupe"
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
-            if let car {
-                ShopView(car: car, shapeClass: shapeClass)
-            } else {
-                Color.asphalt.ignoresSafeArea()
+            Group {
+                if let car { ShopView(car: car, shapeClass: shapeClass) } else { Color.asphalt.ignoresSafeArea() }
             }
+            .toolbar { ToolbarItem(placement: .topBarLeading) { QuietButton("Done") { dismiss() } } }
         }
         .task {
-            guard let c = try? await env.garage.car(carID) else { return }
+            var id = carID
+            if id == nil, let me = await env.auth.currentSession()?.userID { id = (try? await env.garage.cars(of: me))?.first?.id }
+            guard let id, let c = try? await env.garage.car(id) else { return }
             shapeClass = (try? await env.profiles.profile(c.ownerID).markerIcon) ?? "coupe"
             car = c
         }
     }
 }
-
-#if DEBUG
-/// `waypoints://debug/shop`: the shop on my first car, in its own body class if the
-/// seed profile names one.
-private struct DebugShop: View {
-    let env: AppEnvironment
-    @State private var car: Car?
-    @State private var shapeClass = "coupe"
-
-    var body: some View {
-        NavigationStack {
-            if let car {
-                ShopView(car: car, shapeClass: shapeClass)
-            } else {
-                Color.asphalt.ignoresSafeArea()
-            }
-        }
-        .task {
-            guard let me = await env.auth.currentSession()?.userID else { return }
-            guard let first = (try? await env.garage.cars(of: me))?.first else { return }
-            shapeClass = (try? await env.profiles.profile(me).markerIcon) ?? "coupe"
-            car = first
-        }
-    }
-}
-#endif

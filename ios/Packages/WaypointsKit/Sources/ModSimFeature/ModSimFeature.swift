@@ -92,7 +92,8 @@ final class ModSimModel {
         self.env = env; self.carID = carID; self.comparing = comparing
     }
 
-    var selected: [Mod] { mods.compactMap(ModCatalog.mod) }
+    /// Catalog order, so the same switches always give the same estimate.
+    var selected: [Mod] { ModCatalog.all.filter { mods.contains($0.id) } }
     var stockEstimate: Estimate? { stock.map { estimate(base: $0, mods: []) } }
     var modEstimate: Estimate? { stock.map { estimate(base: $0, mods: selected) } }
 
@@ -194,34 +195,16 @@ final class ModSimModel {
     }
 
     func toggle(_ m: Mod) {
-        if mods.contains(m.id) {
-            mods.remove(m.id)
-        } else {
-            mods.subtract(m.conflicts)
-            // One forced-induction system at a time.
-            if m.category == .forcedInduction {
-                for other in selected where other.category == .forcedInduction { mods.remove(other.id) }
-            }
-            for other in mods.compactMap(ModCatalog.mod) where other.conflicts.contains(m.id) { mods.remove(other.id) }
-            mods.insert(m.id)
-            let tuned = selected.contains { $0.category == .tune }
-            if m.requiresTune && !tuned { prompt = m }
-            if !missing(for: m).isEmpty { prompt = m }
-        }
+        mods = ModRules.toggling(m, in: mods)
+        if mods.contains(m.id), !missing(for: m).isEmpty { prompt = m }
         applySound()
     }
 
-    func missing(for m: Mod) -> [Mod] {
-        let tuned = selected.contains { $0.category == .tune }
-        return m.requires.filter { !mods.contains($0) }.compactMap(ModCatalog.mod).filter { $0.category != .tune || !tuned }
-    }
+    func missing(for m: Mod) -> [Mod] { ModRules.missing(for: m, in: mods, available: available) }
 
-    func addTune(for m: Mod) {
-        let tuned = selected.contains { $0.category == .tune }
-        let tune = available.first { $0.category == .tune && $0.id.hasPrefix("tune_s1") }
-        let needed = missing(for: m)
-        if m.requiresTune, !tuned, let tune { mods.insert(tune.id) }
-        for r in needed { mods.insert(r.id) }
+    /// Switches on what `m` still needs, each by the same rules as a tap.
+    func addMissing(for m: Mod) {
+        for r in missing(for: m) where !mods.contains(r.id) { mods = ModRules.toggling(r, in: mods) }
         applySound()
     }
 
@@ -337,7 +320,7 @@ struct ModSimView: View {
             }
         }
         .background(Color.asphalt.ignoresSafeArea())
-        .navigationTitle(model.car.map { $0.nickname ?? $0.shortLabel } ?? "Mod simulator")
+        .navigationTitle(model.car.map { Text(verbatim: $0.nickname ?? $0.shortLabel) } ?? Text("Mod simulator", bundle: .module))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if model.stock != nil {
@@ -350,32 +333,30 @@ struct ModSimView: View {
                 }
             }
         }
-        .confirmationDialog("Save to car", isPresented: $askSave) {
-            Button("Save") { Task { await model.save(addToTimeline: false) } }
-            Button("Save and add to timeline") { Task { await model.save(addToTimeline: true) } }
+        .confirmationDialog(Text("Save to car", bundle: .module), isPresented: $askSave) {
+            Button(String(localized: "Save", bundle: .module)) { Task { await model.save(addToTimeline: false) } }
+            Button(String(localized: "Save and add to timeline", bundle: .module)) { Task { await model.save(addToTimeline: true) } }
         }
         .confirmationDialog(promptTitle, isPresented: Binding(
             get: { model.prompt != nil }, set: { if !$0 { model.prompt = nil } })) {
             if let m = model.prompt {
                 let names = model.missing(for: m).map(\.name)
                 if names.count > 1 {
-                    Button("Add them too") { model.addTune(for: m) }
+                    Button(String(localized: "Add them too", bundle: .module)) { model.addMissing(for: m) }
                 } else if let name = names.first {
-                    Button("Add \(name) too") { model.addTune(for: m) }
-                } else {
-                    Button("Add Stage 1 tune too") { model.addTune(for: m) }
+                    Button(String(localized: "Add \(name) too", bundle: .module)) { model.addMissing(for: m) }
                 }
             }
-            Button("Not now", role: .cancel) {}
+            Button(String(localized: "Not now", bundle: .module), role: .cancel) {}
         }
         .alert(Text(renaming == nil ? "Save build" : "Rename build", bundle: .module), isPresented: $askName) {
-            TextField("Build name", text: $buildName)
-            Button("Save") {
+            TextField(text: $buildName) { Text("Build name", bundle: .module) }
+            Button(String(localized: "Save", bundle: .module)) {
                 let name = String(buildName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(SavedBuild.nameLimit))
                 guard !name.isEmpty else { return }
                 Task { await model.saveBuild(named: name, renaming: renaming) }
             }
-            Button("Cancel", role: .cancel) {}
+            Button(String(localized: "Cancel", bundle: .module), role: .cancel) {}
         }
         .haptic(.tick, trigger: tick)
         .sheet(item: $shared) { ShareSheet(items: [$0.image]).presentationDetents([.medium, .large]) }
@@ -403,8 +384,7 @@ struct ModSimView: View {
     private var promptTitle: String {
         guard let m = model.prompt else { return "" }
         let names = model.missing(for: m).map(\.name)
-        return names.isEmpty ? String(localized: "\(m.name) needs a tune", bundle: .module)
-            : String(localized: "\(m.name) needs \(names.formatted(.list(type: .and)))", bundle: .module)
+        return String(localized: "\(m.name) needs \(names.formatted(.list(type: .and)))", bundle: .module)
     }
 
     static var metric: Bool { Locale.current.measurementSystem == .metric }
@@ -549,8 +529,8 @@ struct ModSimView: View {
             if let s = model.stockEstimate, let m = model.modEstimate {
                 readout(m.hp, s.hp, "EST. HP", digits: 0, bounds: 0...1200, higherBetter: true)
                 readout(m.torque, s.torque, "EST. TQ", digits: 0, bounds: 0...1000, higherBetter: true)
-                readout(m.zeroToSixty, s.zeroToSixty, "0–60", digits: 1, unit: "s", bounds: 2...12, higherBetter: false)
-                readout(m.quarterET, s.quarterET, "¼ MILE", digits: 1, unit: "s", bounds: 8...18, higherBetter: false)
+                readout(m.zeroToSixty, s.zeroToSixty, "EST. 0–60", digits: 1, unit: "s", bounds: 2...12, higherBetter: false)
+                readout(m.quarterET, s.quarterET, "EST. ¼ MI", digits: 1, unit: "s", bounds: 8...18, higherBetter: false)
             }
         }
         .padding(.horizontal, Space.margin)
@@ -563,6 +543,7 @@ struct ModSimView: View {
         let delta = mid - smid
         return VStack(alignment: .leading, spacing: Space.s2) {
             Readout(Format.number(mid, fractionDigits: digits), unit: unit, label: label, range: .init(low: r.lowerBound, high: r.upperBound, bounds: bounds))
+                .accessibilityValue(Text("range \(Format.range(r, fractionDigits: digits))", bundle: .module))
             if abs(delta) >= 0.05 {
                 Text(readout: Format.delta(delta, fractionDigits: digits), token: .readoutS)
                     .foregroundStyle((delta > 0) == higherBetter ? Color.go : Color.brake)
@@ -583,8 +564,8 @@ struct ModSimView: View {
                             readout(c.estimate.torque, s.torque, "EST. TQ", digits: 0, bounds: 0...1000, higherBetter: true)
                         }
                         HStack(alignment: .top, spacing: Space.s12) {
-                            readout(c.estimate.zeroToSixty, s.zeroToSixty, "0–60", digits: 1, unit: "s", bounds: 2...12, higherBetter: false)
-                            readout(c.estimate.quarterET, s.quarterET, "¼ MILE", digits: 1, unit: "s", bounds: 8...18, higherBetter: false)
+                            readout(c.estimate.zeroToSixty, s.zeroToSixty, "EST. 0–60", digits: 1, unit: "s", bounds: 2...12, higherBetter: false)
+                            readout(c.estimate.quarterET, s.quarterET, "EST. ¼ MI", digits: 1, unit: "s", bounds: 8...18, higherBetter: false)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -616,10 +597,10 @@ struct ModSimView: View {
                             HStack(spacing: Space.s8) {
                                 Chip("Compare", isSelected: model.compare.contains(b.id)) { model.toggleCompare(b) }
                                 Menu {
-                                    Button("Load") { model.loadBuild(b) }
+                                    Button(String(localized: "Load", bundle: .module)) { model.loadBuild(b) }
                                     if model.own {
-                                        Button("Rename") { renaming = b; buildName = b.name; askName = true }
-                                        Button("Delete", role: .destructive) { Task { await model.deleteBuild(b) } }
+                                        Button(String(localized: "Rename", bundle: .module)) { renaming = b; buildName = b.name; askName = true }
+                                        Button(String(localized: "Delete", bundle: .module), role: .destructive) { Task { await model.deleteBuild(b) } }
                                     }
                                 } label: { Image.symbol(Symbol.more).frame(minWidth: Size.hitTarget, minHeight: Size.hitTarget) }
                                 .accessibilityLabel(Text("More options", bundle: .module))
@@ -675,16 +656,19 @@ struct ModSimView: View {
                 if !list.isEmpty {
                     SectionLabel(verbatim: cat.label)
                     ForEach(list, id: \.id) { m in
-                        let tuned = model.selected.contains { $0.category == .tune }
+                        // A kit's figure is its maker's claim (tagged "claimed"); every other gain is an estimate.
+                        let range = m.absolute == nil ? String(localized: "est. \(m.rangeText(base: base))", bundle: .module)
+                            : m.rangeText(base: base)
                         Row(Text(verbatim: m.name),
-                            subtitle: Text(verbatim: m.requiresTune && !tuned ? "Needs a tune · \(m.rangeText(base: base))" : m.rangeText(base: base)),
+                            subtitle: m.requiresTune && !ModRules.tuned(model.mods)
+                                ? Text("Needs a tune · \(range)", bundle: .module) : Text(verbatim: range),
                             trailing: {
                                 HStack(spacing: Space.s8) {
                                     Text(verbatim: m.confidence.label).typeStyle(.foot).foregroundStyle(Color.gravel)
-                                    Toggle("", isOn: Binding(get: { model.mods.contains(m.id) }, set: { _ in
+                                    Toggle(isOn: Binding(get: { model.mods.contains(m.id) }, set: { _ in
                                         tick += 1
                                         model.toggle(m)
-                                    })).labelsHidden().tint(.sodium)
+                                    })) { Text(verbatim: m.name) }.labelsHidden().tint(.sodium)
                                 }
                             })
                     }

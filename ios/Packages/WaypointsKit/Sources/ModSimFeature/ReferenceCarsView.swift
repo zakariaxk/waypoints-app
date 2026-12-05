@@ -32,7 +32,7 @@ public struct ReferenceCarsView: View {
             }
         }
         .background(Color.asphalt.ignoresSafeArea())
-        .navigationTitle("Reference cars")
+        .navigationTitle(Text("Reference cars", bundle: .module))
         .navigationBarTitleDisplayMode(.inline)
         .task { if checks.isEmpty { checks = ReferenceCars.checks() } }
     }

@@ -11,7 +11,7 @@ public struct ShopView: View {
 
     /// `shapeClass` is a `MapGlyph` vehicle name ("coupe", "pickup", …) — the catalog
     /// carries no dimensions, so the body class comes from it. Defaults to a coupe.
-    public init(car: Car, shapeClass: String = "sedan") {
+    public init(car: Car, shapeClass: String) {
         _model = State(wrappedValue: ShopModel(car: car, shapeClass: shapeClass))
     }
 
@@ -21,7 +21,7 @@ public struct ShopView: View {
             panel
         }
         .background(Color.asphalt)
-        .navigationTitle(Text(model.car.fullLabel))
+        .navigationTitle(Text(verbatim: model.car.fullLabel))
         .toolbarTitleDisplayMode(.inline)
     }
 
@@ -53,7 +53,7 @@ public struct ShopView: View {
             }
             .padding(.bottom, Space.s32)
         }
-        .frame(height: 340)
+        .frame(height: Size.row * 6)
         .background(Color.tarmac)
     }
 
@@ -108,6 +108,8 @@ public struct ShopView: View {
         VStack(spacing: Space.s4) {
             Slider(value: stanceBinding, in: 0...2, step: 1)
                 .tint(.sodium)
+                .accessibilityLabel(Text("Stance", bundle: .module))
+                .accessibilityValue(Text(verbatim: model.clearance.rawValue.capitalized))
             HStack {
                 Text("Stock", bundle: .module)
                 Spacer()
@@ -131,14 +133,16 @@ public struct ShopView: View {
     private var aeroRows: some View {
         VStack(spacing: 0) {
             Row(Text("Front splitter", bundle: .module), trailing: {
-                Toggle("", isOn: Binding(get: { model.splitterOn },
-                                         set: { model.toggleSplitter($0) }))
-                    .labelsHidden().tint(.sodium)
+                Toggle(isOn: Binding(get: { model.splitterOn }, set: { model.toggleSplitter($0) })) {
+                    Text("Front splitter", bundle: .module)
+                }
+                .labelsHidden().tint(.sodium)
             })
             Row(Text("Rear wing", bundle: .module), showsDivider: false, trailing: {
-                Toggle("", isOn: Binding(get: { model.wingOn },
-                                         set: { model.toggleWing($0) }))
-                    .labelsHidden().tint(.sodium)
+                Toggle(isOn: Binding(get: { model.wingOn }, set: { model.toggleWing($0) })) {
+                    Text("Rear wing", bundle: .module)
+                }
+                .labelsHidden().tint(.sodium)
             })
         }
     }

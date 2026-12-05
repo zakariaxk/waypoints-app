@@ -18,7 +18,9 @@ public enum RaceFeature: FeatureModule {
         }
         registry.registerDebugScreen("car-of-week") { AnyView(DebugCarOfWeek(env: env)) }
         #if DEBUG
-        registry.registerDebugScreen("timeslip") { AnyView(DebugTimeSlip(env: env)) }
+        // `slip` used to open the lobby (AppShell's fallback); a finished slip is what G9 is.
+        registry.registerDebugScreen("slip") { AnyView(DebugTimeSlip(env: env, weekly: false)) }
+        registry.registerDebugScreen("timeslip") { AnyView(DebugTimeSlip(env: env, weekly: true)) }
         #endif
     }
 }
@@ -28,12 +30,14 @@ public enum RaceFeature: FeatureModule {
 /// unreachable headless otherwise (L37). Runs the model to .done with near-redline shifts.
 private struct DebugTimeSlip: View {
     let env: AppEnvironment
+    /// A car-of-the-week slip races the week's car as a bench car; a ladder slip races rung 1.
+    let weekly: Bool
     @State private var model: RaceModel?
 
     var body: some View {
         ZStack {
             Color.asphalt.ignoresSafeArea()
-            if let model { TimeSlip(model: model, weekly: true, again: {}, close: {}) } else { ProgressView() }
+            if let model { TimeSlip(model: model, weekly: weekly, again: {}, close: {}) } else { ProgressView() }
         }
         .preferredColorScheme(.dark)
         .task {
@@ -47,7 +51,8 @@ private struct DebugTimeSlip: View {
             }
             // Seed garages can lack specs; a house car's spec fills in so the slip still renders.
             guard let spec = spec ?? Ladder.cars.first?.spec else { return }
-            let m = RaceModel(car: car, spec: spec, opponent: .house(Ladder.cars[0]), tree: .sportsman)
+            let opponent: Opponent = weekly ? .bench(BenchCar(label: car.fullLabel, spec: spec, mods: [])) : .house(Ladder.cars[0])
+            let m = RaceModel(car: car, spec: spec, opponent: opponent, tree: .sportsman)
             m.phase = .racing
             m.greenTick = 0
             m.launched = true
@@ -97,7 +102,7 @@ enum Opponent: Hashable {
     var subtitle: String? {
         switch self {
         case let .house(h): h.specLine
-        case let .bench(b): HouseCar(rung: 0, spec: b.spec).specLine
+        case let .bench(b): HouseCar.specLine(b.spec)
         default: nil
         }
     }
@@ -171,9 +176,9 @@ struct Lobby: View {
                     ForEach(Ladder.cars.prefix(openRung + 1)) { opponentRow(.house($0)) }
                     Group {
                         if openRung + 1 < Ladder.cars.count {
-                            Text("Beat house car \(openRung + 1) to open house car \(openRung + 2).", bundle: .module)
+                            Text("Beat rung \(openRung + 1) to open rung \(openRung + 2).", bundle: .module)
                         } else {
-                            Text("All ten house cars are open.", bundle: .module)
+                            Text("All ten rungs are open.", bundle: .module)
                         }
                     }
                     .typeStyle(.foot).foregroundStyle(Color.dust)
@@ -206,7 +211,7 @@ struct Lobby: View {
             .padding(.bottom, Space.s32)
         }
         .background(Color.asphalt.ignoresSafeArea())
-        .navigationTitle("The Strip")
+        .navigationTitle(Text("The Strip", bundle: .module))
         .navigationBarTitleDisplayMode(.inline)
         .fullScreenCover(isPresented: $running, onDismiss: { Task { await load() } }) {
             if let car, let spec, let opponent { RunView(env: env, car: withBuild(car), spec: spec, opponent: opponent, tree: tree) }
@@ -357,10 +362,9 @@ final class RaceModel {
         guard tasks.isEmpty else { return }
         synth.start()
         tasks.append(Task { [weak self] in
-            while !Task.isCancelled, let self, self.phase != .done, self.phase != .redLight || !self.them.finished {
+            while !Task.isCancelled, let self, self.phase != .done, self.phase != .redLight {
                 self.frame(.now)
                 try? await Task.sleep(for: .milliseconds(8))
-                if self.phase == .redLight { break }
             }
         })
         tasks.append(Task { [weak self] in
@@ -390,9 +394,9 @@ final class RaceModel {
         case .racing:
             if !launched {
                 launched = true
-                reactionMs = Int(Double(tick - (greenTick ?? tick)) * Self.dt * 1000)
                 log.launchRpm = me.rpm
                 log.launchTick = tick - (greenTick ?? tick)
+                reactionMs = Self.ms(ticks: log.launchTick)
                 liftStart = throttle ? nil : log.launchTick
                 me = RunState(spec: me.spec, launchRpm: me.rpm)
             } else {
@@ -450,7 +454,7 @@ final class RaceModel {
                     let lifted = l.lifts.contains { $0.count == 2 && rel > $0[0] && rel <= $0[1] }
                     them.step(throttle: lifted ? 0 : 1, shift: l.shifts.contains(rel), dt: Self.dt)
                 }
-            } else if g >= themLaunchTick {
+            } else if g > themLaunchTick {
                 them.step(throttle: 1, shift: them.rpm >= them.spec.redline * 0.97, dt: Self.dt)
             }
         }
@@ -469,7 +473,10 @@ final class RaceModel {
         let a = meResult, b = themResult
         return a.quarterET + Double(a.reactionMs) / 1000 <= b.quarterET + Double(b.reactionMs) / 1000
     }
-    var themResult: RunResult { them.result(reactionMs: themLog == nil ? Int(Double(themLaunchTick) * Self.dt * 1000) : (themLog?.launchTick ?? 0) * 1000 / 240) }
+    var themResult: RunResult { them.result(reactionMs: Self.ms(ticks: themLog?.launchTick ?? themLaunchTick)) }
+
+    /// Whole milliseconds in `ticks` 240 Hz steps, in integers so a run and its replay agree.
+    static func ms(ticks: Int) -> Int { ticks * 1000 / 240 }
 }
 
 struct RunView: View {
@@ -667,7 +674,7 @@ struct TimeSlip: View {
             VStack(spacing: Space.s16) {
                 slip.frame(maxWidth: Size.row * 6)
                 if model.won, let rung = model.houseRung {
-                    (rung + 1 < Ladder.cars.count ? Text("House car \(rung + 2) is open.", bundle: .module)
+                    (rung + 1 < Ladder.cars.count ? Text("Rung \(rung + 2) is open.", bundle: .module)
                      : Text("That was the top of the ladder.", bundle: .module))
                         .typeStyle(.bodyStrong).foregroundStyle(Color.chalk)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -679,7 +686,7 @@ struct TimeSlip: View {
                     SecondaryButton("Change opponent", action: close)
                 }
                 if let image = ImageRenderer(content: slip.frame(width: Size.row * 6)).uiImage {
-                    ShareLink(item: Image(uiImage: image), preview: SharePreview("Virtual run · Waypoints", image: Image(uiImage: image))) {
+                    ShareLink(item: Image(uiImage: image), preview: SharePreview(Text("Virtual run · Waypoints", bundle: .module), image: Image(uiImage: image))) {
                         Text("Share", bundle: .module).typeStyle(.bodyStrong).foregroundStyle(Color.sodium)
                             .frame(minWidth: Size.hitTarget, minHeight: Size.hitTarget)
                             .contentShape(Rectangle())

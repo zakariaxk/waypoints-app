@@ -10,22 +10,29 @@ struct HouseCar: Hashable, Identifiable {
     let rung: Int
     let spec: VehicleSpec
 
-    var title: String { "House car \(rung + 1)" }
+    var title: String { String(localized: "Rung \(rung + 1)", bundle: .module) }
+    var specLine: String { Self.specLine(spec) }
 
     /// "175 hp, 2,900 lb, front-drive automatic", the weight in the locale's unit (SET-3).
-    var specLine: String {
+    static func specLine(_ spec: VehicleSpec) -> String {
         let drive = switch spec.drivetrain {
-        case .fwd: "front-drive"
-        case .rwd: "rear-drive"
-        case .awd: "all-wheel-drive"
-        case .fourWD: "four-wheel-drive"
+        case .fwd: String(localized: "front-drive", bundle: .module)
+        case .rwd: String(localized: "rear-drive", bundle: .module)
+        case .awd: String(localized: "all-wheel-drive", bundle: .module)
+        case .fourWD: String(localized: "four-wheel-drive", bundle: .module)
         }
-        let boost = spec.aspiration == .turbo ? " turbo" : spec.aspiration == .supercharged ? " supercharged" : ""
+        let hp = Int(spec.hpCrank).formatted(.number)
+        let power = switch spec.aspiration {
+        case .turbo, .twinCharged: String(localized: "\(hp) hp turbo", bundle: .module)
+        case .supercharged: String(localized: "\(hp) hp supercharged", bundle: .module)
+        default: String(localized: "\(hp) hp", bundle: .module)
+        }
         // Pounds only where the locale drives in miles; kilograms elsewhere (SET-3).
-        let weight = Measurement(value: Double(Int(spec.weightLb)), unit: UnitMass.pounds)
+        let weight = Measurement(value: spec.weightLb.rounded(), unit: UnitMass.pounds)
             .converted(to: Locale.current.measurementSystem == .us ? .pounds : .kilograms)
             .formatted(.measurement(width: .abbreviated, usage: .asProvided, numberFormatStyle: .number.precision(.fractionLength(0))))
-        return "\(Int(spec.hpCrank).formatted(.number)) hp\(boost), \(weight), \(drive) \(spec.automatic ? "automatic" : "manual")"
+        let box = spec.automatic ? String(localized: "automatic", bundle: .module) : String(localized: "manual", bundle: .module)
+        return "\(power), \(weight), \(drive) \(box)"
     }
 }
 

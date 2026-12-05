@@ -1,12 +1,176 @@
 {
-  "garage": {},
-  "profile": {},
-  "car": {},
-  "picker": {},
-  "modsim": {},
-  "modsim-builds": {},
-  "gearing": {},
-  "strip": {},
-  "slip": {},
-  "shop": {}
+  "garage": {
+    "expect": [
+      "@mayadrives",
+      "Edit profile",
+      "Friend requests",
+      "Settings",
+      "CARS",
+      "est.",
+      "hp",
+      "Add a car",
+      "Share garage",
+      "SPOTTED",
+      "See all"
+    ],
+    "absent": [
+      "–306 hp",
+      "Car 1"
+    ],
+    "buttons": 6
+  },
+  "profile": {
+    "expect": [
+      "Friends",
+      "Follow",
+      "Message",
+      "More options",
+      "CARS",
+      "est."
+    ],
+    "absent": [
+      "Edit profile",
+      "Share garage",
+      "Friend requests"
+    ],
+    "buttons": 4
+  },
+  "car": {
+    "expect": [
+      "EST. HP",
+      "EST. TQ",
+      "EST. 0–60",
+      "EST. ¼ MI",
+      "Estimates from stock specs and listed mods.",
+      "Mod simulator",
+      "Run the strip",
+      "Edit car",
+      "TIMELINE",
+      "SPECS",
+      "Share car",
+      "More options"
+    ],
+    "buttons": 5
+  },
+  "picker": {
+    "expect": [
+      "Search",
+      "Use VIN",
+      "Cancel",
+      "POPULAR",
+      "Ford",
+      "ALL MAKES",
+      "Add a car"
+    ],
+    "absent": [
+      "Add to garage"
+    ],
+    "buttons": 5
+  },
+  "modsim": {
+    "expect": [
+      "Dyno curve",
+      "EST. HP",
+      "EST. 0–60",
+      "EST. ¼ MI",
+      "Estimates. Real results depend on the tune, the dyno, and the day.",
+      "Rev",
+      "Synthesized sound",
+      "Save to car",
+      "Share simulated build",
+      "SAVED BUILDS",
+      "est. +"
+    ],
+    "buttons": 3
+  },
+  "modsim-builds": {
+    "expect": [
+      "Dyno curve",
+      "Street",
+      "Track day",
+      "EST. HP",
+      "EST. TQ"
+    ],
+    "buttons": 3
+  },
+  "gearing": {
+    "expect": [
+      "STOCK SETUP",
+      "Final drive ratio",
+      "SPEED AT REDLINE",
+      "CRUISING",
+      "DIFFERENT TIRE OR FINAL DRIVE",
+      "Speedometer error"
+    ],
+    "min": 10,
+    "absent": [
+      "characters left"
+    ]
+  },
+  "strip": {
+    "expect": [
+      "Virtual drag strip. A game, not a challenge. Keep it off the street.",
+      "EST. ¼ MILE",
+      "OPPONENT",
+      "LADDER",
+      "Rung 1",
+      "TREE",
+      "Sportsman",
+      "Pro",
+      "Stage",
+      "Pick any car"
+    ],
+    "absent": [
+      "House car",
+      "mph on the road"
+    ],
+    "buttons": 4
+  },
+  "slip": {
+    "expect": [
+      "VIRTUAL RUN · WAYPOINTS",
+      "R/T",
+      "60 FT",
+      "¼ ET",
+      "¼ MPH",
+      "Run again",
+      "Change opponent",
+      "Share"
+    ],
+    "buttons": 2,
+    "absent": [
+      "Car of the week",
+      "House car"
+    ]
+  },
+  "shop": {
+    "expect": [
+      "PAINT",
+      "WHEELS",
+      "STANCE",
+      "AERO",
+      "Front splitter",
+      "Rear wing",
+      "Done",
+      "Stance"
+    ],
+    "buttons": 5
+  },
+  "guides": {
+    "expect": [
+      "Guides",
+      "Search every task",
+      "FOR YOUR CARS"
+    ],
+    "buttons": 1
+  },
+  "guide": {
+    "expect": [
+      "STEPS",
+      "SOURCES",
+      "Helpful",
+      "Share guide"
+    ],
+    "buttons": 3
+  }
 }

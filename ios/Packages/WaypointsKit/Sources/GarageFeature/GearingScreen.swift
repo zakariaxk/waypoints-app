@@ -44,6 +44,15 @@ struct GearingInput: Codable, Equatable {
     var newTire: TireSize? { Self.tire(newWidth, newAspect, newRim) }
     var stockFinalDrive: Double? { Self.number(finalDrive, in: 1.5...8) }
     var changedFinalDrive: Double? { Self.number(newFinalDrive, in: 1.5...8) }
+
+    /// True speed over shown speed. Needs the stock tire for a tire change and the stock
+    /// final drive for a final drive change; `nil` when nothing was changed.
+    var speedometerRatio: Double? {
+        let tires = stockTire.flatMap { stock in newTire.map { $0.diameterM / stock.diameterM } }
+        let finals = stockFinalDrive.flatMap { stock in changedFinalDrive.map { stock / $0 } }
+        guard tires != nil || finals != nil else { return nil }
+        return (tires ?? 1) * (finals ?? 1)
+    }
 }
 
 struct GearingScreen: View {
@@ -98,11 +107,11 @@ struct GearingScreen: View {
                 .typeStyle(.sub).foregroundStyle(Color.dust)
             tireFields(width: $input.width, aspect: $input.aspect, rim: $input.rim)
             if tireInvalid(input.width, input.aspect, input.rim) { tireError }
-            Field("Final drive ratio", text: $input.finalDrive, prompt: "Like 3.73", limit: 5).keyboardType(.decimalPad)
+            Field("Final drive ratio", text: $input.finalDrive, prompt: "Like 3.73").keyboardType(.decimalPad)
             if gears != nil, knownRedline == nil {
                 Text("The catalog has no redline for this car. Enter it from the tachometer.", bundle: .module)
                     .typeStyle(.sub).foregroundStyle(Color.dust)
-                Field("Redline (rpm)", text: $input.redline, limit: 5).keyboardType(.numberPad)
+                Field("Redline (rpm)", text: $input.redline).keyboardType(.numberPad)
             }
         }
         .padding(.horizontal, Space.margin)
@@ -110,9 +119,9 @@ struct GearingScreen: View {
 
     private func tireFields(width: Binding<String>, aspect: Binding<String>, rim: Binding<String>) -> some View {
         HStack(alignment: .top, spacing: Space.s12) {
-            Field("Width", text: width, prompt: "mm", limit: 3).keyboardType(.numberPad)
-            Field("Aspect", text: aspect, prompt: "%", limit: 2).keyboardType(.numberPad)
-            Field("Rim", text: rim, prompt: "in", limit: 4).keyboardType(.decimalPad)
+            Field("Width", text: width, prompt: "mm").keyboardType(.numberPad)
+            Field("Aspect", text: aspect, prompt: "%").keyboardType(.numberPad)
+            Field("Rim", text: rim, prompt: "in").keyboardType(.decimalPad)
         }
     }
 
@@ -148,7 +157,7 @@ struct GearingScreen: View {
                 note(Text("Fill in the stock setup above to see the speed in each gear.", bundle: .module))
             }
             SectionLabel("CRUISING")
-            Field(GarageUnits.drivesInMiles ? "Cruising speed (mph)" : "Cruising speed (km/h)", text: $input.cruise, limit: 3)
+            Field(GarageUnits.drivesInMiles ? "Cruising speed (mph)" : "Cruising speed (km/h)", text: $input.cruise)
                 .keyboardType(.numberPad)
                 .padding(.horizontal, Space.margin)
             if let cruise, let tire = input.stockTire, let drive = input.stockFinalDrive, let top = gears.last {
@@ -171,10 +180,10 @@ struct GearingScreen: View {
         VStack(alignment: .leading, spacing: Space.s16) {
             tireFields(width: $input.newWidth, aspect: $input.newAspect, rim: $input.newRim)
             if tireInvalid(input.newWidth, input.newAspect, input.newRim) { tireError }
-            Field("Final drive ratio", text: $input.newFinalDrive, prompt: "Same as stock", limit: 5).keyboardType(.decimalPad)
+            Field("Final drive ratio", text: $input.newFinalDrive, prompt: "Same as stock").keyboardType(.decimalPad)
         }
         .padding(.horizontal, Space.margin)
-        if let ratio = speedometerRatio {
+        if let ratio = input.speedometerRatio {
             // What the speedometer shows relative to the true speed.
             let error = (1 / ratio - 1) * 100
             Row(Text("Speedometer error", bundle: .module),
@@ -192,15 +201,6 @@ struct GearingScreen: View {
             note(Text("Enter the stock tire size above and a different tire size or final drive here to see the speedometer error.", bundle: .module))
                 .padding(.top, Space.s12)
         }
-    }
-
-    /// True speed over shown speed. Needs the stock tire for a tire change and the stock
-    /// final drive for a final drive change; `nil` when nothing was changed.
-    private var speedometerRatio: Double? {
-        let tires = input.stockTire.flatMap { stock in input.newTire.map { $0.diameterM / stock.diameterM } }
-        let finals = input.stockFinalDrive.flatMap { stock in input.changedFinalDrive.map { stock / $0 } }
-        guard tires != nil || finals != nil else { return nil }
-        return (tires ?? 1) * (finals ?? 1)
     }
 }
 

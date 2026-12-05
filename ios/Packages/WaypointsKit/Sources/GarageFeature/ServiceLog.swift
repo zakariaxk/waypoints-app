@@ -50,11 +50,6 @@ enum GarageUnits {
         Measurement(value: speed, unit: speedUnit).converted(to: .metersPerSecond).value
     }
 
-    /// GAR-18: "$1,299" in USD. Costs are stored as bare cents with no currency.
-    static func money(cents: Int) -> String {
-        Format.money(cents: cents)
-    }
-
     /// Cents from a typed amount; `nil` when it is not a non-negative number.
     static func cents(_ text: String) -> Int? {
         guard let value = try? Decimal(text.trimmingCharacters(in: .whitespaces), format: .number),

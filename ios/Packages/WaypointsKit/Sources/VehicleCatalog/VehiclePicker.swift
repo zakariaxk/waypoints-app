@@ -79,7 +79,9 @@ public struct VehiclePicker: View {
     @State private var scanning = false
     @State private var tick = 0
 
-    struct ManualTrim: Hashable { var trim = ""; var engine = ""; var drive = "" }
+    /// "Mine isn't listed" at the trim step: a car row stores make, model, and trim as text, and
+    /// nothing else, so the trim name is all the form asks for.
+    struct ManualTrim: Hashable { var trim = "" }
     /// The free-text car typed after "Mine isn't listed" at the make or model step (GAR-3).
     struct UnlistedCar: Hashable { var make = ""; var model = ""; var year = ""; var trim = "" }
 
@@ -154,7 +156,7 @@ public struct VehiclePicker: View {
             make.map { m in (m.name, { clear(from: .make) }) },
             model.map { m in (m.name, { clear(from: .model) }) },
             year.map { y in (String(y), { clear(from: .year) }) },
-            yearTo.map { y in ("to \(y)", { clear(from: .yearTo) }) },
+            yearTo.map { y in (String(localized: "to \(y)", bundle: .module), { clear(from: .yearTo) }) },
             (variant?.trim ?? (manualTrim?.trim.isEmpty == false ? manualTrim?.trim : nil)).map { t in (t, { clear(from: .trim) }) },
         ].compactMap { $0 }
         if !tokens.isEmpty {
@@ -268,7 +270,7 @@ public struct VehiclePicker: View {
                 }
                 Field("Model", text: $draftCar.model, prompt: "Like 'Skyline GT-R'", limit: 60)
                 Field(mode == .full ? LocalizedStringKey("Year") : LocalizedStringKey("Year (optional)"),
-                      text: $draftCar.year, prompt: "Like '1999'", limit: 4)
+                      text: $draftCar.year, prompt: "Like '1999'")
                     .keyboardType(.numberPad)
                 if mode == .full {
                     Field("Trim (optional)", text: $draftCar.trim, prompt: "Like 'V-Spec'", limit: 40)
@@ -395,8 +397,6 @@ public struct VehiclePicker: View {
             if showManual {
                 VStack(spacing: Space.s12) {
                     Field("Trim", text: $draftTrim.trim, prompt: "Like 'GT Premium'")
-                    Field("Engine", text: $draftTrim.engine, prompt: "Like '5.0 L V8'")
-                    Field("Drive", text: $draftTrim.drive, prompt: "RWD, FWD, AWD, or 4WD")
                     SecondaryButton("Use this") { manualTrim = draftTrim }
                 }
                 .padding(Space.margin)

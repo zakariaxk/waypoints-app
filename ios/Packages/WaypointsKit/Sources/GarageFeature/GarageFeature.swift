@@ -92,6 +92,8 @@ final class ProfileModel {
     var me: UserID?
     var failed = false
     var offline = false
+    /// SAFE-3: what the viewer reported; live car updates are filtered by it too.
+    private var hidden: Set<ContentRef> = []
 
     init(ctx: GarageContext, userID: UserID) { self.ctx = ctx; self.userID = userID }
 
@@ -107,20 +109,23 @@ final class ProfileModel {
             return
         }
         // SAFE-3: a person the user reported is gone for them, as is their reported content.
-        let hidden = (try? await env.safety.reportedTargets()) ?? []
+        hidden = Set((try? await env.safety.reportedTargets()) ?? [])
         if userID != me, hidden.contains(ContentRef(kind: .user, id: userID.description)) {
             profile = nil
             failed = true
             return
         }
-        cars = ((try? await env.garage.cars(of: userID)) ?? [])
-            .filter { !hidden.contains(ContentRef(kind: .car, id: $0.id.description)) }
+        // Independent reads, fetched together.
+        let id = userID
+        async let carList = try? env.garage.cars(of: id)
+        async let postList = try? env.posts.posts(by: id)
+        async let spotList = try? env.spots.spots(by: id)
+        async let achievements = try? env.progress.achievements(of: id)
+        cars = visible(await carList ?? [])
+        posts = (await postList ?? []).filter { !hidden.contains(ContentRef(kind: .post, id: $0.id.description)) }
+        spots = (await spotList ?? []).filter { !hidden.contains(ContentRef(kind: .spot, id: $0.id.raw.uuidString)) }
+        earned = EarnedIcons.names(await achievements ?? [])
         for car in cars { photos[car.id] = try? await env.garage.photos(of: car.id).first }
-        posts = ((try? await env.posts.posts(by: userID)) ?? [])
-            .filter { !hidden.contains(ContentRef(kind: .post, id: $0.id.description)) }
-        spots = ((try? await env.spots.spots(by: userID)) ?? [])
-            .filter { !hidden.contains(ContentRef(kind: .spot, id: $0.id.raw.uuidString)) }
-        earned = EarnedIcons.names((try? await env.progress.achievements(of: userID)) ?? [])
         if userID == me {
             friendCount = (try? await env.friends.friends().count) ?? 0
             requests = (try? await env.friends.incomingRequests().count) ?? 0
@@ -131,9 +136,13 @@ final class ProfileModel {
         }
     }
 
+    private func visible(_ list: [Car]) -> [Car] {
+        list.filter { !hidden.contains(ContentRef(kind: .car, id: $0.id.description)) }
+    }
+
     func watchCars() async {
         for await list in await ctx.env.garage.carChanges(of: userID) {
-            cars = list
+            cars = visible(list)
             for car in list where photos[car.id] == nil { photos[car.id] = try? await ctx.env.garage.photos(of: car.id).first }
         }
     }
@@ -215,8 +224,8 @@ struct ProfileScreen: View {
             } else if let p = model.profile {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        if let url = Route.profile(p.userID).shareURL { ShareLink("Share profile", item: url) }
-                        Button("Block", role: .destructive) {
+                        if let url = Route.profile(p.userID).shareURL { ShareLink(String(localized: "Share profile", bundle: .module), item: url) }
+                        Button(String(localized: "Block", bundle: .module), role: .destructive) {
                             Task {
                                 do {
                                     try await ctx.env.safety.block(p.userID)
@@ -225,7 +234,7 @@ struct ProfileScreen: View {
                                 } catch { toast = ToastMessage(Text(GarageCopy.failed)) }
                             }
                         }
-                        Button("Report") { ctx.env.router.open(.reportContent(.user(p.userID))) }
+                        Button(String(localized: "Report", bundle: .module)) { ctx.env.router.open(.reportContent(.user(p.userID))) }
                     } label: { Image.symbol(Symbol.more).frame(minWidth: Size.hitTarget, minHeight: Size.hitTarget) }
                     .accessibilityLabel(Text("More options", bundle: .module))
                 }
@@ -251,10 +260,10 @@ struct ProfileScreen: View {
             if !p.bio.isEmpty { Text(verbatim: p.bio).typeStyle(.body).foregroundStyle(Color.chalk) }
             if let region = p.homeRegion { Text(verbatim: region).typeStyle(.sub).foregroundStyle(Color.dust) }
             HStack(spacing: Space.s24) {
-                if own { count(model.friendCount, "friends") }
-                if own { count(model.followingCount, "following") }
-                count(model.cars.count, "cars")
-                count(Set(model.spots.map(\.catalogModelID)).count, "spotted")
+                if own { count(model.friendCount, Text("friends", bundle: .module)) }
+                if own { count(model.followingCount, Text("following", bundle: .module)) }
+                count(model.cars.count, Text("cars", bundle: .module))
+                count(Set(model.spots.map(\.catalogModelID)).count, Text("spotted", bundle: .module))
             }
             .padding(.vertical, Space.s8)
             if own { SecondaryButton("Edit profile") { editing = true } }
@@ -268,10 +277,10 @@ struct ProfileScreen: View {
         (model.cars.first { $0.id == p.primaryCarID } ?? model.cars.first)?.paint ?? .chalk
     }
 
-    private func count(_ n: Int, _ label: LocalizedStringKey) -> some View {
+    private func count(_ n: Int, _ label: Text) -> some View {
         VStack(alignment: .leading, spacing: Space.s2) {
             Text(verbatim: "\(n)").typeStyle(.readoutM).foregroundStyle(Color.chalk)
-            Text(label).typeStyle(.foot).foregroundStyle(Color.dust)
+            label.typeStyle(.foot).foregroundStyle(Color.dust)
         }
     }
 
@@ -347,8 +356,8 @@ struct ProfileScreen: View {
                     return true
                 }
                 .accessibilityActions {
-                    if i > 0 { Button("Move up") { moveCar(from: i, to: i - 1) } }
-                    if i < model.cars.count - 1 { Button("Move down") { moveCar(from: i, to: i + 1) } }
+                    if i > 0 { Button(String(localized: "Move up", bundle: .module)) { moveCar(from: i, to: i - 1) } }
+                    if i < model.cars.count - 1 { Button(String(localized: "Move down", bundle: .module)) { moveCar(from: i, to: i + 1) } }
                 }
         } else {
             card
@@ -449,7 +458,9 @@ struct CarCard: View {
             if let hp {
                 HStack(alignment: .firstTextBaseline, spacing: Space.s4) {
                     Text("est.", bundle: .module).typeStyle(.foot).foregroundStyle(Color.dust)
-                    Readout(Format.range(hp), unit: "hp")
+                    // A stock car's estimate can round to one figure; "306–306" is not a range.
+                    let lo = Format.number(hp.lowerBound), hi = Format.number(hp.upperBound)
+                    Readout(lo == hi ? lo : Format.range(hp), unit: "hp")
                 }
             }
         }
@@ -485,7 +496,7 @@ struct PickerSheet: View {
                     Task { await save(new) }
                 }
             }
-            .navigationTitle(editing == nil ? "Add a car" : "Edit car")
+            .navigationTitle(editing == nil ? Text("Add a car", bundle: .module) : Text("Edit car", bundle: .module))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarLeading) { QuietButton("Cancel") { dismiss() } } }
         }
@@ -538,7 +549,7 @@ struct SpottedView: View {
             }
         }
         .background(Color.asphalt.ignoresSafeArea())
-        .navigationTitle("Spotted")
+        .navigationTitle(Text("Spotted", bundle: .module))
     }
 
     private func models(_ make: String, _ list: [Spot]) -> some View {
@@ -556,7 +567,7 @@ struct SpottedView: View {
                             MediaView(url: ctx.url(.spots, s.photoPath), aspectRatio: 1, cornerRadius: 0,
                                       label: Text(verbatim: "\(s.make) \(s.model), \(s.city)"))
                                 .contextMenu {
-                                    Button("Report") {
+                                    Button(String(localized: "Report", bundle: .module)) {
                                         ctx.env.router.open(.reportContent(ContentRef(kind: .spot, id: s.id.raw.uuidString)))
                                     }
                                 }

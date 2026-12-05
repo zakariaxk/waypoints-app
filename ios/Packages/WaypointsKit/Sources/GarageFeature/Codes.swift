@@ -87,7 +87,8 @@ struct ScanSheet: View {
                     }
                 }
                 .ignoresSafeArea()
-                Text(wrongCode ? LocalizedStringKey("That code isn't a Waypoints profile.") : "Point the camera at a friend's code.")
+                (wrongCode ? Text("That code isn't a Waypoints profile.", bundle: .module)
+                    : Text("Point the camera at a friend's code.", bundle: .module))
                     .typeStyle(.sub)
                     .foregroundStyle(wrongCode ? Color.brake : Color.chalk)
                     .padding(Space.s12)
@@ -95,7 +96,7 @@ struct ScanSheet: View {
                     .padding(Space.margin)
             }
             .haptic(.tap, trigger: done)
-            .navigationTitle("Scan")
+            .navigationTitle(Text("Scan", bundle: .module))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarLeading) { QuietButton("Cancel") { dismiss() } } }
         }
@@ -146,45 +147,30 @@ struct EarnedIconStrip: View {
     }
 }
 
-// MARK: GAR-15 Share build
+// MARK: Share cards (GAR-15, GAR-22, GAR-23, SPOT-7)
 
-/// The card a build shares as: lead photo, name, the four estimates marked "est." with ranges, handle.
-struct BuildCard: View {
-    let car: Car
-    let photo: UIImage?
-    let estimate: Estimate?
+/// The frame every Garage share card uses: a 16:9 hero with a 3 pt bar along its foot, a title
+/// block, the card's own detail, then the handle and "Waypoints".
+struct ShareCard<Hero: View, Detail: View>: View {
+    let bar: Color
+    let title: Text
+    let subtitle: Text?
     let handle: String?
-    let silhouette: String
+    @ViewBuilder let hero: Hero
+    @ViewBuilder let detail: Detail
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s12) {
             ZStack(alignment: .bottom) {
-                Group {
-                    if let photo {
-                        Image(uiImage: photo).resizable().scaledToFill()
-                    } else {
-                        ZStack { Color.concrete; SilhouetteIcon(silhouette, paint: car.paint).padding(Space.s48) }
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .aspectRatio(16.0 / 9.0, contentMode: .fit)
-                .clipped()
-                Rectangle().fill(car.paint).frame(height: Size.paintBar)
+                hero.frame(maxWidth: .infinity).aspectRatio(16.0 / 9.0, contentMode: .fit).clipped()
+                Rectangle().fill(bar).frame(height: Size.paintBar)
             }
             .clipShape(RoundedRectangle(cornerRadius: Radius.r20, style: .continuous))
             VStack(alignment: .leading, spacing: Space.s4) {
-                Text(verbatim: car.title).typeStyle(.title).foregroundStyle(Color.chalk)
-                if car.nickname != nil { Text(verbatim: car.fullLabel).typeStyle(.sub).foregroundStyle(Color.dust) }
+                title.typeStyle(.title).foregroundStyle(Color.chalk)
+                subtitle?.typeStyle(.sub).foregroundStyle(Color.dust)
             }
-            if let e = estimate {
-                HStack(alignment: .top, spacing: Space.s12) {
-                    cell(e.hp, "EST. HP", digits: 0, unit: "hp")
-                    cell(e.torque, "EST. TQ", digits: 0, unit: "lb-ft")
-                    cell(e.zeroToSixty, "EST. 0–60", digits: 1, unit: "s")
-                    cell(e.quarterET, "EST. ¼ MILE", digits: 1, unit: "s")
-                }
-                Text("Estimates from stock specs and listed mods.", bundle: .module).typeStyle(.foot).foregroundStyle(Color.dust)
-            }
+            detail
             HStack {
                 if let handle { Text(verbatim: "@\(handle)").typeStyle(.readoutS).foregroundStyle(Color.sodium) }
                 Spacer()
@@ -195,12 +181,53 @@ struct BuildCard: View {
         .frame(width: Size.row * 7)
         .background(Color.asphalt)
     }
+}
 
-    private func cell(_ r: ClosedRange<Double>, _ label: LocalizedStringKey, digits: Int, unit: String) -> some View {
+/// A lead photo, or the painted silhouette on `concrete` when there is none.
+struct ShareHero: View {
+    let photo: UIImage?
+    let silhouette: String
+    let paint: Color
+    var inset = Space.s48
+
+    var body: some View {
+        if let photo {
+            Image(uiImage: photo).resizable().scaledToFill()
+        } else {
+            ZStack { Color.concrete; SilhouetteIcon(silhouette, paint: paint).padding(inset) }
+        }
+    }
+}
+
+/// GAR-15: the four estimates, each marked "est." with its range.
+struct BuildCard: View {
+    let car: Car
+    let photo: UIImage?
+    let estimate: Estimate?
+    let handle: String?
+    let silhouette: String
+
+    var body: some View {
+        ShareCard(bar: car.paint, title: Text(verbatim: car.title),
+                  subtitle: car.nickname == nil ? nil : Text(verbatim: car.fullLabel), handle: handle) {
+            ShareHero(photo: photo, silhouette: silhouette, paint: car.paint)
+        } detail: {
+            if let e = estimate {
+                HStack(alignment: .top, spacing: Space.s12) {
+                    cell(e.hp, Text("EST. HP", bundle: .module), digits: 0, unit: "hp")
+                    cell(e.torque, Text("EST. TQ", bundle: .module), digits: 0, unit: "lb-ft")
+                    cell(e.zeroToSixty, Text("EST. 0–60", bundle: .module), digits: 1, unit: "s")
+                    cell(e.quarterET, Text("EST. ¼ MILE", bundle: .module), digits: 1, unit: "s")
+                }
+                Text("Estimates from stock specs and listed mods.", bundle: .module).typeStyle(.foot).foregroundStyle(Color.dust)
+            }
+        }
+    }
+
+    private func cell(_ r: ClosedRange<Double>, _ label: Text, digits: Int, unit: String) -> some View {
         VStack(alignment: .leading, spacing: Space.s2) {
-            Text(label).typeStyle(.label).foregroundStyle(Color.dust)
-            Text(readout: Format.range(r, fractionDigits: digits), token: .readoutS)
-                .foregroundStyle(Color.chalk)
+            label.typeStyle(.label).foregroundStyle(Color.dust)
+            Text(readout: Format.range(r, fractionDigits: digits), token: .readoutS).foregroundStyle(Color.chalk)
             Text(verbatim: unit).typeStyle(.readoutS).foregroundStyle(Color.dust)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -222,195 +249,76 @@ struct ShareSheet: UIViewControllerRepresentable {
     func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
 }
 
+/// Share cards render in one pass: `ImageRenderer` does not wait for async images, so photos
+/// download first.
 @MainActor
-enum BuildShare {
-    /// Downloads the lead photo first: `ImageRenderer` draws one pass and does not wait for async images.
-    static func render(car: Car, photoURL: URL?, estimate: Estimate?, handle: String?, silhouette: String,
-                       scale: CGFloat) async -> UIImage? {
-        var photo: UIImage?
-        if let photoURL, let loaded = try? await URLSession.shared.data(from: photoURL) { photo = UIImage(data: loaded.0) }
-        let renderer = ImageRenderer(content: BuildCard(car: car, photo: photo, estimate: estimate, handle: handle,
-                                                        silhouette: silhouette)
-            .environment(\.colorScheme, .dark))
+enum ShareRender {
+    static func photo(_ url: URL?) async -> UIImage? {
+        guard let url, let loaded = try? await URLSession.shared.data(from: url) else { return nil }
+        return UIImage(data: loaded.0)
+    }
+
+    static func image(_ card: some View, scale: CGFloat) -> UIImage? {
+        let renderer = ImageRenderer(content: card.environment(\.colorScheme, .dark))
         renderer.scale = scale
         return renderer.uiImage
     }
 }
 
-// MARK: SPOT-7 Share collection
-
-/// The card a spot collection shares as: lead photo or the silhouette, make and model, the count, handle.
-struct SpotCard: View {
-    let make: String
-    let model: String
-    let count: Int
-    let photo: UIImage?
-    let handle: String?
-    let silhouette: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.s12) {
-            ZStack(alignment: .bottom) {
-                Group {
-                    if let photo {
-                        Image(uiImage: photo).resizable().scaledToFill()
-                    } else {
-                        ZStack { Color.concrete; SilhouetteIcon(silhouette, paint: .dust).padding(Space.s48) }
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .aspectRatio(16.0 / 9.0, contentMode: .fit)
-                .clipped()
-                Rectangle().fill(Color.sodium).frame(height: Size.paintBar)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: Radius.r20, style: .continuous))
-            VStack(alignment: .leading, spacing: Space.s4) {
-                Text(verbatim: "\(make) \(model)").typeStyle(.title).foregroundStyle(Color.chalk)
-                Text("\(count) spotted", bundle: .module).typeStyle(.sub).foregroundStyle(Color.dust)
-            }
-            HStack {
-                if let handle { Text(verbatim: "@\(handle)").typeStyle(.readoutS).foregroundStyle(Color.sodium) }
-                Spacer()
-                Text(verbatim: "Waypoints").typeStyle(.label).foregroundStyle(Color.dust)
-            }
-        }
-        .padding(Space.margin)
-        .frame(width: Size.row * 7)
-        .background(Color.asphalt)
+@MainActor
+enum BuildShare {
+    static func render(car: Car, photoURL: URL?, estimate: Estimate?, handle: String?, silhouette: String,
+                       scale: CGFloat) async -> UIImage? {
+        let photo = await ShareRender.photo(photoURL)
+        return ShareRender.image(BuildCard(car: car, photo: photo, estimate: estimate, handle: handle, silhouette: silhouette),
+                                 scale: scale)
     }
 }
 
 @MainActor
 enum SpotShare {
-    /// Downloads the lead photo first: `ImageRenderer` draws one pass and does not wait for async images.
+    /// SPOT-7: lead photo or the silhouette, make and model, the count.
     static func render(make: String, model: String, count: Int, photoURL: URL?, handle: String?, silhouette: String,
                        scale: CGFloat) async -> UIImage? {
-        var photo: UIImage?
-        if let photoURL, let loaded = try? await URLSession.shared.data(from: photoURL) { photo = UIImage(data: loaded.0) }
-        let renderer = ImageRenderer(content: SpotCard(make: make, model: model, count: count, photo: photo,
-                                                       handle: handle, silhouette: silhouette)
-            .environment(\.colorScheme, .dark))
-        renderer.scale = scale
-        return renderer.uiImage
-    }
-}
-
-// MARK: GAR-22 Share garage
-
-/// The card a garage shares as: a row of lead photos or painted silhouettes, the name, the count, handle.
-struct GarageCard: View {
-    let cars: [Car]
-    let photos: [CarID: UIImage]
-    let name: String
-    let count: Int
-    let handle: String?
-    let silhouette: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.s12) {
-            ZStack(alignment: .bottom) {
-                HStack(spacing: Space.s2) {
-                    ForEach(cars) { car in
-                        Group {
-                            if let photo = photos[car.id] {
-                                Image(uiImage: photo).resizable().scaledToFill()
-                            } else {
-                                ZStack { Color.concrete; SilhouetteIcon(silhouette, paint: car.paint).padding(Space.s24) }
-                            }
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .clipped()
-                    }
-                }
-                .aspectRatio(16.0 / 9.0, contentMode: .fit)
-                Rectangle().fill(Color.sodium).frame(height: Size.paintBar)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: Radius.r20, style: .continuous))
-            VStack(alignment: .leading, spacing: Space.s4) {
-                Text(verbatim: name.isEmpty ? "Garage" : "\(name)'s garage").typeStyle(.title).foregroundStyle(Color.chalk)
-                Text("\(count) cars", bundle: .module).typeStyle(.sub).foregroundStyle(Color.dust)
-            }
-            HStack {
-                if let handle { Text(verbatim: "@\(handle)").typeStyle(.readoutS).foregroundStyle(Color.sodium) }
-                Spacer()
-                Text(verbatim: "Waypoints").typeStyle(.label).foregroundStyle(Color.dust)
-            }
-        }
-        .padding(Space.margin)
-        .frame(width: Size.row * 7)
-        .background(Color.asphalt)
+        let photo = await ShareRender.photo(photoURL)
+        let card = ShareCard(bar: .sodium, title: Text(verbatim: "\(make) \(model)"),
+                             subtitle: Text("\(count) spotted", bundle: .module), handle: handle) {
+            ShareHero(photo: photo, silhouette: silhouette, paint: .dust)
+        } detail: { EmptyView() }
+        return ShareRender.image(card, scale: scale)
     }
 }
 
 @MainActor
 enum GarageShare {
-    /// Downloads the lead photos first: `ImageRenderer` draws one pass and does not wait for async images.
+    /// GAR-22: a row of lead photos or painted silhouettes, the owner's name, the count.
     static func render(cars: [Car], photoURLs: [CarID: URL], name: String, count: Int, handle: String?,
                        silhouette: String, scale: CGFloat) async -> UIImage? {
         var photos: [CarID: UIImage] = [:]
-        for car in cars {
-            if let url = photoURLs[car.id], let loaded = try? await URLSession.shared.data(from: url) {
-                photos[car.id] = UIImage(data: loaded.0)
-            }
-        }
-        let renderer = ImageRenderer(content: GarageCard(cars: cars, photos: photos, name: name, count: count,
-                                                        handle: handle, silhouette: silhouette)
-            .environment(\.colorScheme, .dark))
-        renderer.scale = scale
-        return renderer.uiImage
-    }
-}
-
-// MARK: GAR-23 Share car
-
-/// The card a single car shares as: lead photo or the painted silhouette, the title, mods count, handle.
-struct CarShareCard: View {
-    let car: Car
-    let photo: UIImage?
-    let handle: String?
-    let silhouette: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.s12) {
-            ZStack(alignment: .bottom) {
-                Group {
-                    if let photo {
-                        Image(uiImage: photo).resizable().scaledToFill()
-                    } else {
-                        ZStack { Color.concrete; SilhouetteIcon(silhouette, paint: car.paint).padding(Space.s48) }
-                    }
+        for car in cars { photos[car.id] = await ShareRender.photo(photoURLs[car.id]) }
+        let title = name.isEmpty ? Text("Garage", bundle: .module) : Text("\(name)'s garage", bundle: .module)
+        let card = ShareCard(bar: .sodium, title: title, subtitle: Text("\(count) cars", bundle: .module), handle: handle) {
+            HStack(spacing: Space.s2) {
+                ForEach(cars) { car in
+                    ShareHero(photo: photos[car.id], silhouette: silhouette, paint: car.paint, inset: Space.s24)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .clipped()
                 }
-                .frame(maxWidth: .infinity)
-                .aspectRatio(16.0 / 9.0, contentMode: .fit)
-                .clipped()
-                Rectangle().fill(Color.sodium).frame(height: Size.paintBar)
             }
-            .clipShape(RoundedRectangle(cornerRadius: Radius.r20, style: .continuous))
-            VStack(alignment: .leading, spacing: Space.s4) {
-                Text(verbatim: car.title).typeStyle(.title).foregroundStyle(Color.chalk)
-                Text("\(car.mods.count) mods", bundle: .module).typeStyle(.sub).foregroundStyle(Color.dust)
-            }
-            HStack {
-                if let handle { Text(verbatim: "@\(handle)").typeStyle(.readoutS).foregroundStyle(Color.sodium) }
-                Spacer()
-                Text(verbatim: "Waypoints").typeStyle(.label).foregroundStyle(Color.dust)
-            }
-        }
-        .padding(Space.margin)
-        .frame(width: Size.row * 7)
-        .background(Color.asphalt)
+        } detail: { EmptyView() }
+        return ShareRender.image(card, scale: scale)
     }
 }
 
 @MainActor
 enum CarShare {
-    /// Downloads the lead photo first: `ImageRenderer` draws one pass and does not wait for async images.
+    /// GAR-23: lead photo or the painted silhouette, the title, the mods count.
     static func render(car: Car, photoURL: URL?, handle: String?, silhouette: String, scale: CGFloat) async -> UIImage? {
-        var photo: UIImage?
-        if let photoURL, let loaded = try? await URLSession.shared.data(from: photoURL) { photo = UIImage(data: loaded.0) }
-        let renderer = ImageRenderer(content: CarShareCard(car: car, photo: photo, handle: handle, silhouette: silhouette)
-            .environment(\.colorScheme, .dark))
-        renderer.scale = scale
-        return renderer.uiImage
+        let photo = await ShareRender.photo(photoURL)
+        let card = ShareCard(bar: .sodium, title: Text(verbatim: car.title),
+                             subtitle: Text("\(car.mods.count) mods", bundle: .module), handle: handle) {
+            ShareHero(photo: photo, silhouette: silhouette, paint: car.paint)
+        } detail: { EmptyView() }
+        return ShareRender.image(card, scale: scale)
     }
 }

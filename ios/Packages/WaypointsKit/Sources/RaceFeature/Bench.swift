@@ -12,7 +12,8 @@ struct BenchCar: Hashable {
     let mods: [String]
 
     var title: String {
-        mods.isEmpty ? "\(label) · stock" : "\(label) · \(mods.count) mod\(mods.count == 1 ? "" : "s")"
+        mods.isEmpty ? String(localized: "\(label) · stock", bundle: .module)
+            : String(localized: "\(label) · \(mods.count) mods", bundle: .module)
     }
 }
 
@@ -45,7 +46,7 @@ struct BenchPicker: View {
                 }
             }
             .background(Color.asphalt.ignoresSafeArea())
-            .navigationTitle("Bench race")
+            .navigationTitle(Text("Bench race", bundle: .module))
             .navigationBarTitleDisplayMode(.inline)
         }
     }
@@ -55,7 +56,7 @@ struct BenchPicker: View {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: Space.s4) {
                     Text(verbatim: car.fullLabel).typeStyle(.title).foregroundStyle(Color.chalk)
-                    Text(verbatim: HouseCar(rung: 0, spec: spec).specLine).typeStyle(.sub).foregroundStyle(Color.dust)
+                    Text(verbatim: HouseCar.specLine(spec)).typeStyle(.sub).foregroundStyle(Color.dust)
                 }
                 .padding(.horizontal, Space.margin)
                 if !available.isEmpty {

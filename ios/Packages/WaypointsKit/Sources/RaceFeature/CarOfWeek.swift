@@ -165,7 +165,7 @@ struct DebugCarOfWeek: View {
     var body: some View {
         NavigationStack {
             WeeklyBoardBody(model: model, env: env)
-                .navigationTitle("Car of the week")
+                .navigationTitle(Text("Car of the week", bundle: .module))
                 .navigationBarTitleDisplayMode(.inline)
         }
         .task { await model.load(env: env) }

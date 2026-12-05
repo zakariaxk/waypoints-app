@@ -11,13 +11,12 @@ struct GuideDetailScreen: View {
     let guideID: GuideID?
     /// A car the screen was opened for (KNW-7 logs to it without asking); nil picks below.
     private let contextCarID: CarID?
-    /// The viewer's first car, for the mod-sim route; nil falls back to a mod list sheet.
+    /// The viewer's first car, for the mod-sim route.
     @State private var carID: CarID?
     @State private var cars: [Car] = []
     @State private var guide: Guide?
     @State private var failed = false
     @State private var done: Set<Int> = []
-    @State private var showMods = false
     @State private var pickerCars: [Car] = []
     @State private var showPicker = false
     @State private var logging = false
@@ -47,7 +46,7 @@ struct GuideDetailScreen: View {
             }
         }
         .background(Color.asphalt.ignoresSafeArea())
-        .navigationTitle(guide.map { Text(verbatim: $0.vehicleLabel) } ?? Text(""))
+        .navigationTitle(Text(verbatim: guide?.vehicleLabel ?? ""))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if guide != nil {
@@ -57,13 +56,6 @@ struct GuideDetailScreen: View {
             }
         }
         .task { await load() }
-        .sheet(isPresented: $showMods) {
-            NavigationStack {
-                List(guide?.linkedModIDs ?? [], id: \.self) { id in Text(verbatim: id).typeStyle(.body) }
-                    .navigationTitle(Text("Linked mods", bundle: .module))
-            }
-            .presentationDetents([.medium])
-        }
         .sheet(item: $shared) { ShareSheet(items: [$0.image]).presentationDetents([.medium, .large]) }
         .confirmationDialog(String(localized: "Log to which car?", bundle: .module),
                             isPresented: $showPicker, titleVisibility: .visible) {
@@ -79,7 +71,7 @@ struct GuideDetailScreen: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(verbatim: guide.task).typeStyle(.title).foregroundStyle(Color.chalk)
                 .padding(.horizontal, Space.margin).padding(.top, Space.s16)
-            Text(verbatim: "\(difficultyLabel(guide.difficulty)) · \(GuidesScreen.timeLabel(guide))")
+            Text(verbatim: "\(difficultyLabel(guide.difficulty)) · \(GuideLogic.timeLabel(guide))")
                 .typeStyle(.sub).foregroundStyle(Color.dust)
                 .padding(.horizontal, Space.margin).padding(.top, Space.s4)
             // KNW-8: one row per person; the same chip votes or unvotes.
@@ -91,7 +83,7 @@ struct GuideDetailScreen: View {
                 ForEach(Array(guide.parts.enumerated()), id: \.offset) { _, part in
                     Row(Text(verbatim: part.name),
                         subtitle: part.partNumber.map { Text(verbatim: $0) },
-                        trailing: { Text(readout: costLabel(part), token: .readoutS).foregroundStyle(Color.dust) })
+                        trailing: { Text(readout: GuideLogic.costLabel(part), token: .readoutS).foregroundStyle(Color.dust) })
                 }
                 // KNW-11: the whole parts list on the clipboard for a parts order.
                 QuietButton(copiedParts ? "Copied" : "Copy parts list") { copyParts(guide) }
@@ -111,7 +103,7 @@ struct GuideDetailScreen: View {
             // KNW-7: every step checked offers one tap onto the car's build timeline.
             if !guide.steps.isEmpty && Set(guide.steps.indices).isSubset(of: done) {
                 if logged {
-                    PrimaryButton("Logged") {}.disabled(true)
+                    Text("Logged to the build.", bundle: .module).typeStyle(.body).foregroundStyle(Color.go)
                         .padding(.horizontal, Space.margin).padding(.top, Space.s24)
                 } else {
                     PrimaryButton("Add to build log", isLoading: logging) { logTapped(guide) }
@@ -133,12 +125,10 @@ struct GuideDetailScreen: View {
                 Text(verbatim: mistakes).typeStyle(.body).foregroundStyle(Color.brake)
                     .padding(.horizontal, Space.margin)
             }
-            if !guide.linkedModIDs.isEmpty {
-                PrimaryButton("Simulate this") {
-                    if let carID, ctx.registry.canOpen(.modSim(carID)) { ctx.env.router.open(.modSim(carID)) }
-                    else { showMods = true }
-                }
-                .padding(.horizontal, Space.margin).padding(.top, Space.s24)
+            // KNW-4: opens the simulator on the viewer's car; without a car there is nothing to simulate.
+            if !guide.linkedModIDs.isEmpty, let carID, ctx.registry.canOpen(.modSim(carID)) {
+                SecondaryButton("Simulate this") { ctx.env.router.open(.modSim(carID)) }
+                    .padding(.horizontal, Space.margin).padding(.top, Space.s24)
             }
             SectionLabel("SOURCES")
             ForEach(guide.sources, id: \.self) { url in
@@ -146,6 +136,7 @@ struct GuideDetailScreen: View {
                     Row(Text(verbatim: url.host ?? url.absoluteString), trailing: { Disclosure() })
                 }
                 .buttonStyle(RowButtonStyle())
+                .accessibilityLabel(Text("Source: \(url.host ?? url.absoluteString)", bundle: .module))
             }
         }
         .padding(.bottom, Space.s48)
@@ -179,14 +170,14 @@ struct GuideDetailScreen: View {
     /// KNW-10: renders the guide card and hands it to the share sheet.
     private func shareGuide() {
         guard let guide else { return }
-        let image = GuideShare.render(guide: guide, time: GuidesScreen.timeLabel(guide), scale: displayScale)
+        let image = GuideShare.render(guide: guide, time: GuideLogic.timeLabel(guide), scale: displayScale)
         if let image { shared = SharedImage(image: image) }
     }
 
     /// KNW-11: "Name — $12" per line so it pastes straight into a parts order.
     private func copyParts(_ guide: Guide) {
         UIPasteboard.general.string = guide.parts
-            .map { "\($0.name) — \(costLabel($0))" }
+            .map { "\($0.name) — \(GuideLogic.costLabel($0))" }
             .joined(separator: "\n")
         copiedParts = true
         Task { try? await Task.sleep(for: .seconds(Timing.toast)); copiedParts = false }
@@ -205,8 +196,7 @@ struct GuideDetailScreen: View {
     /// KNW-7: the car the guide applies to when exactly one matches, the car the screen was
     /// opened for, or a small picker when the match is ambiguous.
     private func logTapped(_ guide: Guide) {
-        let matches = cars.filter { $0.make == guide.make }
-            .filter { car in guide.model.map { car.model.localizedCaseInsensitiveContains($0) } ?? true }
+        let matches = cars.filter { GuideLogic.covers(guide, $0) }
         if let contextCarID { Task { await log(guide, to: contextCarID) } }
         else if matches.count == 1 { Task { await log(guide, to: matches[0].id) } }
         else {
@@ -222,7 +212,7 @@ struct GuideDetailScreen: View {
         do {
             try await ctx.env.garage.addBuildEntry(BuildEntry(
                 carID: target, happenedOn: .now, title: String(guide.task.prefix(60)),
-                body: "Waypoints guide · " + guide.vehicleLabel, modID: guide.linkedModIDs.first))
+                body: String(localized: "Waypoints guide · \(guide.vehicleLabel)", bundle: .module), modID: guide.linkedModIDs.first))
             logged = true
         } catch { logFailed = true }
         logging = false
@@ -236,13 +226,6 @@ struct GuideDetailScreen: View {
         case 4: String(localized: "Difficulty · hard", bundle: .module)
         default: String(localized: "Difficulty · expert", bundle: .module)
         }
-    }
-
-    private func costLabel(_ part: GuidePart) -> String {
-        let dollars = { (cents: Int) in (cents / 100).formatted(.currency(code: "USD").precision(.fractionLength(0))) }
-        return part.estCostCentsLow == part.estCostCentsHigh
-            ? dollars(part.estCostCentsLow)
-            : "\(dollars(part.estCostCentsLow))–\(dollars(part.estCostCentsHigh))"
     }
 
     private func load() async {

@@ -27,7 +27,7 @@ public final class ShopModel {
     private var splitter: Entity?
     private var wing: Entity?
 
-    public init(car: Car, shapeClass: String = "sedan") {
+    public init(car: Car, shapeClass: String) {
         self.car = car
         self.shape = CarShape(className: shapeClass)
         self.customHex = car.colorHex
