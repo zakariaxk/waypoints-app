@@ -120,3 +120,12 @@ Format: `- [ ] L## | REQ-IDS | files it owns | one-line task`
 - [x] L105 | MEET-17 | MeetsFeature, MeetRepository, Backend, Preview, supabase | Meet discussion: meet_comments table (post_comments mirror + meet_visible insert + abuse limit + clean_text) + comment UI on the meet page. New requirement row.
 - [x] L106 | MKT-14 | MarketFeature | "Make an offer" on a listing opens the seller thread with a prefilled offer draft (.thread draft exists). New requirement row.
 - [x] L107 | GAR-23 | GarageFeature | Per-car share card: lead photo/silhouette, title, mods count, handle (BuildCard/GarageCard pattern). New requirement row.
+
+# Wave T (tests and rewrite, 2026-12-04): gaps found by the T agents, not fixed in their scope.
+
+- [ ] T-G1 | PLAN 7.5 | server/internal/hub, ws | Cross-node presence snapshots (`who.cell`/`who.u` via Bus.Request) were never built: a viewer on another node sees a nearby stranger only at the stranger's next cell update (up to 15 s).
+- [ ] T-G2 | MAP-5 | server/internal/ws, RealtimeClient | After reconnect the gateway sends no Batch when nothing is visible, so pre-drop markers linger at 50% until some batch arrives. Define an explicit "snapshot complete" signal (wire change) or an empty snapshot Batch after subscriptions.
+- [ ] T-G3 | SEC | server/internal/auth, privacy | Suspension paths (auth/suspended.go success path, privacy PUT 403) are only testable with Postgres: run the WAYPOINTS_TEST_DB-gated tests once `make dev` works on this machine.
+- [ ] T-G4 | CNV | server/internal/convoy | Join code unique across ended convoys: a collision fails the mirror write with a warning and the convoy cannot be restored after restart. Retry code generation on unique violation.
+- [ ] T-G5 | GME, MOD | EngineAudio + DriveFeature/RaceFeature/ModSimFeature | V6 plays as inline-6 (FiringLayout.from has no bank-angle input); sound-profile recipe duplicated in DriveFeature and ModSimFeature.
+- [ ] T-G6 | MEET-6 | Backend LiveMeets.upcomingMeets | Reads only the newest 100 RSVPs; myProgress shows an achievement as earned "now" before the server awards it.

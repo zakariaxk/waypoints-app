@@ -189,6 +189,10 @@ var putLimit = app.NewLimiter(120, time.Hour)
 // their value, so a client may send only what changed.
 func (s *Service) handlePut(w http.ResponseWriter, r *http.Request) {
 	claims, err := s.auth.FromRequest(r)
+	if errors.Is(err, auth.ErrSuspended) {
+		httpError(w, http.StatusForbidden, "suspended")
+		return
+	}
 	if err != nil {
 		httpError(w, http.StatusUnauthorized, "unauthorized")
 		return
