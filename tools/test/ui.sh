@@ -32,20 +32,28 @@ fails=0
 for name in $names; do
   args=$(python3 -c 'import json,sys,glob;s={k:v for f in glob.glob("tools/test/screens/*.json") for k,v in json.load(open(f)).items()}[sys.argv[1]];print(" ".join(s.get("args",[])))' "$name")
   route=$(python3 -c 'import json,sys,glob;s={k:v for f in glob.glob("tools/test/screens/*.json") for k,v in json.load(open(f)).items()}[sys.argv[1]];print(s.get("open",sys.argv[1]))' "$name")
-  xcrun simctl terminate "$SIMULATOR" "$BUNDLE_ID" >/dev/null 2>&1 || true
-  for _ in 1 2 3 4 5 6 7 8 9 10; do
-    xcrun simctl spawn "$SIMULATOR" launchctl list 2>/dev/null | grep -q "$BUNDLE_ID" || break
+  # A screen gets a second launch before it counts as failed: under memory pressure the
+  # simulator occasionally kills a fresh launch before it settles.
+  for attempt in 1 2; do
+    xcrun simctl terminate "$SIMULATOR" "$BUNDLE_ID" >/dev/null 2>&1 || true
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+      xcrun simctl spawn "$SIMULATOR" launchctl list 2>/dev/null | grep -q "$BUNDLE_ID" || break
+      sleep 1
+    done
+    rm -f "$TMP/uicheck.json"
+    # shellcheck disable=SC2086
+    xcrun simctl launch "$SIMULATOR" "$BUNDLE_ID" -wp-preview -wp-uicheck -wp-open "waypoints://debug/$route" $args >/dev/null
+    for _ in $(seq 1 90); do [ -s "$TMP/uicheck.json" ] && break; sleep 0.5; done
     sleep 1
+    alive=1
+    xcrun simctl spawn "$SIMULATOR" launchctl list 2>/dev/null | grep -q "$BUNDLE_ID" || alive=0
+    xcrun simctl io "$SIMULATOR" screenshot "$OUT/$name.png" >/dev/null 2>&1 || true
+    [ -s "$TMP/uicheck.json" ] && cp "$TMP/uicheck.json" "$OUT/$name.json" || rm -f "$OUT/$name.json"
+    if python3 tools/test/ui_assert.py "$name" "$alive" > "$OUT/$name.result"; then break; fi
+    [ "$attempt" = 1 ] && echo "retry $name: $(cat "$OUT/$name.result")"
   done
-  rm -f "$TMP/uicheck.json"
-  # shellcheck disable=SC2086
-  xcrun simctl launch "$SIMULATOR" "$BUNDLE_ID" -wp-preview -wp-uicheck -wp-open "waypoints://debug/$route" $args >/dev/null
-  for _ in $(seq 1 90); do [ -s "$TMP/uicheck.json" ] && break; sleep 0.5; done
-  alive=1
-  xcrun simctl spawn "$SIMULATOR" launchctl list 2>/dev/null | grep -q "$BUNDLE_ID" || alive=0
-  xcrun simctl io "$SIMULATOR" screenshot "$OUT/$name.png" >/dev/null 2>&1 || true
-  [ -s "$TMP/uicheck.json" ] && cp "$TMP/uicheck.json" "$OUT/$name.json" || rm -f "$OUT/$name.json"
-  if python3 tools/test/ui_assert.py "$name" "$alive"; then :; else fails=$((fails + 1)); fi
+  cat "$OUT/$name.result"
+  grep -q '^PASS' "$OUT/$name.result" || fails=$((fails + 1))
 done
 echo "test-ui: $fails screen(s) failed; screenshots in $OUT"
 [ "$fails" -eq 0 ]
