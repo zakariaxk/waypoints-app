@@ -83,7 +83,7 @@ public actor PreviewRealtimeService: RealtimeService {
         convoy = ConvoyState(id: id, leaderUID: 2, memberUIDs: [2, 3],
                              destination: ConvoyDestination(coordinate: PreviewSeed.meets[1].coordinate,
                                                             name: PreviewSeed.meets[1].placeName),
-                             routePolyline: Data("wjxrF~t}hMwQo}@bBo}@c[_X?gpAnd@?".utf8))
+                             routePolyline: Data(PreviewSeed.convoyPolyline.utf8))
         convoyBroadcast.send(convoy)
     }
     public func leaveConvoy() async {

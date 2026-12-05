@@ -10,8 +10,10 @@ public actor PreviewActivity: ActivityRepository {
 
     public init(items: [ActivityItem] = PreviewActivity.seed) { self.items = items }
 
+    /// Like `LiveActivity`, a fetch republishes the unread count.
     public func recent(limit: Int) async throws -> [ActivityItem] {
-        Array(items.sorted { $0.createdAt > $1.createdAt }.prefix(limit))
+        unread.send(items.filter(\.isUnread).count)
+        return Array(items.sorted { $0.createdAt > $1.createdAt }.prefix(limit))
     }
 
     public func markAllRead() async throws {

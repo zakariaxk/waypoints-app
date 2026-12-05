@@ -34,7 +34,7 @@ public struct AppEnvironment: Sendable {
         roads: any RoadRepository, progress: any ProgressRepository, media: any MediaStore,
         realtime: any RealtimeService, location: any LocationService, gateway: any GatewayService,
         catalog: any VehicleCatalogService, safety: any SafetyService, router: any Router,
-        activity: any ActivityRepository = PreviewActivity.shared,
+        activity: any ActivityRepository,
         guides: any GuideRepository
     ) {
         self.auth = auth; self.profiles = profiles; self.garage = garage; self.friends = friends

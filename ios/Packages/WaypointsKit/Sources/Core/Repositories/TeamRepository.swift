@@ -32,7 +32,3 @@ public protocol TeamRepository: Sendable {
     /// top 100 public teams that have won a vote, plus `team` if it is public and has.
     func standings(including team: TeamID?) async throws -> [TeamStanding]
 }
-
-public extension TeamRepository {
-    func meets(of team: TeamID) async throws -> [Meet] { [] }
-}

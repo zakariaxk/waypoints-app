@@ -45,7 +45,7 @@ public enum PreviewSeed {
                 bio: "Two BMWs, one of them runs.", homeRegion: "Cherry Hill",
                 markerIcon: "sedan", primaryCarID: car(2), birthYear: 1993, acceptedTermsAt: hours(-24 * 90)),
         Profile(userID: jae, uid: 3, handle: "jpark_si", displayName: "Jae Park",
-                bio: "EM1 Si, B16 swap in progress.", homeRegion: "Haddonfield",
+                bio: "EM1 Si, B16 rebuild in progress.", homeRegion: "Haddonfield",
                 markerIcon: "coupe", primaryCarID: car(4), birthYear: 2000, acceptedTermsAt: hours(-24 * 60)),
         Profile(userID: rosa, uid: 4, handle: "rosa_wrx", displayName: "Rosa Delgado",
                 bio: "Rally fan. Runs the South Jersey Subies cruise.", homeRegion: "Medford",
@@ -80,21 +80,21 @@ public enum PreviewSeed {
     public static let cars: [Car] = [
         Car(id: car(1), ownerID: maya, catalogVariantID: 1001, year: 2019, make: "Ford", model: "Mustang", trim: "GT",
             colorFamily: "blue", colorHex: "#2B4C7E", paintName: "Velocity Blue", clearance: .lowered,
-            specOverrides: SpecOverrides(hp: 460), mods: ["intake.cai", "exhaust.catback", "suspension.coilovers"]),
+            specOverrides: SpecOverrides(hp: 460), mods: ["intake_cai_na", "catback"]),
         Car(id: car(2), ownerID: devon, catalogVariantID: 1002, year: 2004, make: "BMW", model: "330i", trim: nil,
             nickname: "The E46", colorFamily: "silver", colorHex: "#A7A9AC", paintName: "Titanium Silver",
-            mods: ["wheels.style68"]),
+            mods: ["wheels_light"]),
         Car(id: car(3), ownerID: devon, catalogVariantID: 1003, year: 2020, make: "Toyota", model: "GR Supra", trim: "3.0",
             colorFamily: "red", colorHex: "#B11226", paintName: "Renaissance Red 2.0", sort: 1),
         Car(id: car(4), ownerID: jae, catalogVariantID: 1004, year: 1999, make: "Honda", model: "Civic", trim: "Si",
             colorFamily: "blue", colorHex: "#2F5DA8", paintName: "Electron Blue Pearl", clearance: .slammed,
-            mods: ["suspension.coilovers", "wheels.te37"]),
+            mods: ["wheels_light"]),
         Car(id: car(5), ownerID: rosa, catalogVariantID: 1005, year: 2015, make: "Subaru", model: "WRX", trim: "Premium",
-            colorFamily: "blue", colorHex: "#1E3F8A", paintName: "WR Blue Pearl", mods: ["tune.stage1", "intake.cai"]),
+            colorFamily: "blue", colorHex: "#1E3F8A", paintName: "WR Blue Pearl", mods: ["tune_s1_turbo", "intake_cai_turbo"]),
         Car(id: car(6), ownerID: theo, catalogVariantID: 1006, year: 1969, make: "Chevrolet", model: "Camaro", trim: "SS 396",
             colorFamily: "orange", colorHex: "#E2591B", paintName: "Hugger Orange"),
         Car(id: car(7), ownerID: nina, catalogVariantID: 1007, year: 2022, make: "Toyota", model: "GR86", trim: "Premium",
-            colorFamily: "red", colorHex: "#C1121F", paintName: "Track bRed", mods: ["tires.re71rs"]),
+            colorFamily: "red", colorHex: "#C1121F", paintName: "Track bRed", mods: ["catback"]),
         Car(id: car(8), ownerID: marcus, catalogVariantID: 1008, year: 2021, make: "Ram", model: "1500", trim: "TRX",
             colorFamily: "black", colorHex: "#141414", paintName: "Diamond Black"),
         Car(id: car(9), ownerID: lena, catalogVariantID: 1009, year: 1995, make: "Mazda", model: "MX-5 Miata", trim: nil,
@@ -124,9 +124,9 @@ public enum PreviewSeed {
         BuildEntry(carID: car(1), happenedOn: hours(-24 * 300, from: today), title: "Picked it up",
                    body: "Bought it with 11k miles from a dealer in Pennsauken."),
         BuildEntry(carID: car(1), happenedOn: hours(-24 * 200, from: today), title: "Cold air intake",
-                   body: "JLT intake. Louder on the highway, not much else.", modID: "intake.cai"),
+                   body: "JLT intake. Louder on the highway, not much else.", modID: "intake_cai_na"),
         BuildEntry(carID: car(1), happenedOn: hours(-24 * 90, from: today), title: "Coilovers",
-                   body: "Dropped 1.5 inches. Watching for speed bumps now.", modID: "suspension.coilovers"),
+                   body: "Dropped 1.5 inches. Watching for speed bumps now."),
         BuildEntry(carID: car(4), happenedOn: hours(-24 * 45, from: today), title: "B16 out for rebuild",
                    body: "New rings and bearings. Head is at the machine shop."),
     ]
@@ -152,7 +152,7 @@ public enum PreviewSeed {
         Meet(id: MeetID(raw: uuid(2, 4)), hostID: rosa, title: "Pine Barrens cruise", kind: .cruise,
              coordinate: at(39.8950, -74.8190), placeName: "Wawa, Route 70, Medford",
              startsAt: hours(24 * 3 + 9, from: today), endsAt: hours(24 * 3 + 13, from: today),
-             details: "Out 532 to 563, lunch in Chatsworth. No pulls, keep the group together."),
+             details: "Out 532 to 563, lunch in Chatsworth. No pulls, keep the group together.", teamID: sjs),
         Meet(id: MeetID(raw: uuid(3, 4)), hostID: jae, title: "Thursday night hangout", kind: .hangout,
              coordinate: at(39.8970, -75.0370), placeName: "Haddonfield train station lot",
              startsAt: hours(-0.5), endsAt: hours(2.5),
@@ -259,19 +259,21 @@ public enum PreviewSeed {
     ]
 
     public static let roles: [TeamRole] = teams.enumerated().flatMap { index, team in [
-        TeamRole(id: TeamRoleID(raw: uuid(index * 10 + 1, 8)), teamID: team.id, name: "Owner",
-                 colorHex: "#FFB224", rank: 0, permissions: .all),
-        TeamRole(id: TeamRoleID(raw: uuid(index * 10 + 2, 8)), teamID: team.id, name: "Member",
-                 rank: 1, permissions: []),
+        TeamRole(id: ownerRole(index), teamID: team.id, name: "Owner", colorHex: "#FFB224", rank: 100, permissions: .all),
+        TeamRole(id: memberRole(index), teamID: team.id, name: "Member", rank: 0, permissions: []),
     ] }
+    static func ownerRole(_ team: Int) -> TeamRoleID { TeamRoleID(raw: uuid(team * 10 + 1, 8)) }
+    static func memberRole(_ team: Int) -> TeamRoleID { TeamRoleID(raw: uuid(team * 10 + 2, 8)) }
 
-    public static let members: [TeamMember] = [
-        TeamMember(teamID: jlc, userID: jae), TeamMember(teamID: jlc, userID: maya),
-        TeamMember(teamID: jlc, userID: devon), TeamMember(teamID: jlc, userID: lena),
-        TeamMember(teamID: sjs, userID: rosa), TeamMember(teamID: sjs, userID: maya),
-        TeamMember(teamID: sjs, userID: sam),
-        TeamMember(teamID: dvm, userID: theo), TeamMember(teamID: dvm, userID: marcus),
-    ]
+    /// Owners hold the Owner role, everyone else the Member role (`team_members_default_role`).
+    public static let members: [TeamMember] = teams.enumerated().flatMap { index, team in
+        let users: [UserID] = switch team.id {
+        case jlc: [jae, maya, devon, lena]
+        case sjs: [rosa, maya, sam]
+        default: [theo, marcus]
+        }
+        return users.map { TeamMember(teamID: team.id, userID: $0, roleID: $0 == team.ownerID ? ownerRole(index) : memberRole(index)) }
+    }
 
     public static let channels: [Channel] = teams.enumerated().flatMap { index, team in [
         Channel(id: ChannelID(raw: uuid(index * 10 + 1, 9)), teamID: team.id, name: "general", kind: .text, sort: 0),
@@ -373,6 +375,58 @@ public enum PreviewSeed {
                 fits: Fitment(make: "Toyota", model: "GR86", yearFrom: 2022, yearTo: 2026), region: "Voorhees",
                 photos: [ListingPhoto(path: "\(nina)/listings/gr86-wheels-1.jpg")], category: .wheelsTires),
     ]
+
+    /// GAR-18: costs in cents on Maya's Mustang timeline, the intake and the coilovers.
+    static let buildCosts: [BuildEntryID: Int] = [buildEntries[1].id: 34_900, buildEntries[2].id: 129_900]
+
+    /// MOD-15: two builds on Maya's Mustang, so the comparison is visible.
+    static let savedBuilds: [CarID: [SavedBuild]] = [
+        car(1): [
+            SavedBuild(id: uuid(1, 20), name: "Street", mods: ["catback", "intake_cai_na"]),
+            SavedBuild(id: uuid(2, 20), name: "Track day", mods: ["catback", "headers_lt", "intake_cai_na", "tune_s1_na"]),
+        ],
+    ]
+
+    /// ROAD-6: Maya's loop through the Pine Barrens.
+    public static let roadLoop = RoadLoop(id: LoopID(raw: uuid(1, 16)), ownerID: me, name: "Pine Barrens loop",
+                                          roadIDs: [roads[1].id, roads[0].id, roads[2].id], createdAt: hours(-24 * 3))
+
+    /// MEET-17: the cars and coffee thread.
+    static let meetComments: [MeetComment] = [
+        MeetComment(id: CommentID(raw: uuid(1, 21)), meetID: meets[0].id, authorID: jae,
+                    body: "Bringing the Civic if the head is back from the shop.", createdAt: hours(-5)),
+        MeetComment(id: CommentID(raw: uuid(2, 21)), meetID: meets[0].id, authorID: devon,
+                    body: "East lot fills by 8:15. Get there early.", createdAt: hours(-3)),
+    ]
+
+    /// MSG-11: who reacted with what. Maya has reacted in the channel and the Devon DM.
+    static let reactions: [(MessageID, UserID, Reaction)] = [
+        (MessageID(raw: 1), maya, .fire), (MessageID(raw: 1), devon, .fire), (MessageID(raw: 1), lena, .thumbsUp),
+        (MessageID(raw: 6), maya, .heart),
+    ]
+
+    /// The preview convoy's route, a Google encoded polyline (precision 5).
+    static let convoyPolyline = "wjxrF~t}hMwQo}@bBo}@c[_X?gpAnd@?"
+
+    // MARK: Strip
+
+    /// STR-11: resolves in `catalogVariants` (1001, the 2019 Mustang GT).
+    static let carOfWeek = CarOfWeekPick(variantID: 1001, label: "2019 Ford Mustang GT")
+
+    /// The weekly board: you, a friend, and lena, who shares a team but is not a friend.
+    /// `modelVersion` 2 is `PerformanceModelVersion.current`, which Core cannot import.
+    static let weeklyRuns: [WeeklyRun] = {
+        let rows: [(UserID, Int, Double)] = [
+            (maya, 12800, -30), (maya, 13100, -50), (devon, 11450, -20), (jae, 15100, -10), (lena, 11980, -5),
+        ]
+        return rows.map { user, et, h in
+            WeeklyRun(userID: user, displayName: profiles.first { $0.userID == user }!.displayName, etMs: et,
+                      trapMphX10: et / 10, reactionMs: 400, modelVersion: 2, createdAt: hours(h))
+        }
+    }()
+
+    /// TEAM-11: Showdown votes each car won this week.
+    static let weekWins: [CarID: Int] = [car(1): 9, car(4): 14, car(5): 11, car(6): 17, car(9): 6, car(10): 4]
 
     // MARK: Progress
 

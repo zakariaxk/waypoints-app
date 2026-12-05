@@ -27,7 +27,3 @@ public protocol MessageRepository: Sendable {
     /// SAFE-12: mutes a target for a duration, or unmutes it when `duration` is `nil`.
     func setMute(_ target: MuteTarget, for duration: MuteDuration?) async throws
 }
-
-public extension MessageRepository {
-    func unreadCounts(in channels: [ChannelID]) async throws -> [ChannelID: Int] { [:] }
-}

@@ -31,7 +31,7 @@ public struct Profile: Identifiable, Hashable, Sendable, Codable {
     }
 
     public static func isValidHandle(_ handle: String) -> Bool {
-        (3...20).contains(handle.count) && handle.allSatisfy { ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "_" }
+        (3...20).contains(handle.count) && handle.allSatisfy { $0.isASCII && ($0.isLowercase || $0.isNumber || $0 == "_") }
     }
     public static let minimumAge = 17
 }

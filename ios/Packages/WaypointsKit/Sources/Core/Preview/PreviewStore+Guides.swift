@@ -91,10 +91,12 @@ extension PreviewStore: GuideRepository {
     }
 
     public func vote(_ id: GuideID) async throws {
-        _ = guideVotes.insert(Pair(id.raw, try me().raw))
+        let me = try me()
+        guard guideRows.contains(where: { $0.id == id }) else { throw WaypointsError.notFound }
+        guideVotes.insert(Pair(id.raw, me.raw))
     }
 
     public func unvote(_ id: GuideID) async throws {
-        _ = guideVotes.remove(Pair(id.raw, try me().raw))
+        guideVotes.remove(Pair(id.raw, try me().raw))
     }
 }
