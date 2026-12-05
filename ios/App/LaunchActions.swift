@@ -10,11 +10,13 @@ import Foundation
 ///                          with the development password from supabase/seed.sql
 ///     -wp-open <url>       open a link once signed in; debug builds add waypoints://debug/<screen>
 ///     -wp-smoke            debug: call every repository method once and print PASS or FAIL
+///     -wp-uicheck          debug: after -wp-open settles, dump the accessibility tree (UICheck)
 struct LaunchOptions: Sendable {
     var preview = false
     var login: String?
     var open: URL?
     var smoke = false
+    var uiCheck = false
 
     static let current = LaunchOptions(arguments: ProcessInfo.processInfo.arguments)
 
@@ -24,6 +26,7 @@ struct LaunchOptions: Sendable {
             switch arg {
             case "-wp-preview": preview = true
             case "-wp-smoke": smoke = true
+            case "-wp-uicheck": uiCheck = true
             case "-wp-login": login = it.next()
             case "-wp-open": open = it.next().flatMap(URL.init(string:))
             default: break
@@ -59,6 +62,7 @@ enum LaunchActions {
     static func run(shell: ShellModel) async {
         let options = LaunchOptions.current
         #if DEBUG
+        if options.uiCheck { UICheck.enableAccessibility() }
         if let handle = options.login {
             await login(handle, env: shell.environment, preview: options.preview)
         }
@@ -68,6 +72,7 @@ enum LaunchActions {
             try? await Task.sleep(for: .milliseconds(300))
             shell.open(url: url)
         }
+        if options.uiCheck { await UICheck.dump() }
         if options.smoke {
             if await shell.waitUntilSignedIn() {
                 await SmokeRunner.run(env: shell.environment)

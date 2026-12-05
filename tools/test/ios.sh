@@ -13,7 +13,7 @@ PROFILES="$TEST_DERIVED/coverage"
 echo "==> build-for-testing"
 (cd ios/Packages/WaypointsKit && xcodebuild build-for-testing -scheme WaypointsKit \
   -destination "platform=iOS Simulator,name=$SIMULATOR" -derivedDataPath "$TEST_DERIVED" \
-  -skipPackagePluginValidation -enableCodeCoverage YES -quiet)
+  -skipPackagePluginValidation COMPILER_INDEX_STORE_ENABLE=NO -enableCodeCoverage YES -quiet)
 
 xcrun simctl boot "$SIMULATOR" 2>/dev/null || true
 xcrun simctl bootstatus "$SIMULATOR" -b >/dev/null

@@ -17,7 +17,7 @@
 # Tests (PRD 7.5). `make test` is the gate together with `make build`:
 #   make test-go     go test -race in every Go module
 #   make test-ios    Swift Testing suites in ios/Packages/WaypointsKit/Tests on the simulator
-#   make test-ui     XCUITest: every debug screen opens; screenshots to .build/ui-shots
+#   make test-ui     every screen in tools/test/screens.json opens and passes its spec; .build/ui-shots
 #   make test-site   site/ pages: links, assets, required markup
 #   make cover       coverage for Go and Swift into .build/coverage
 
@@ -74,7 +74,7 @@ ios: generate
 	@echo "==> xcodebuild ($(DESTINATION))"
 	@cd ios && ../tools/dev/lock.sh xcodebuild -project Waypoints.xcodeproj -scheme Waypoints \
 		-destination '$(DESTINATION)' -derivedDataPath '$(DERIVED_DATA)' \
-		-skipPackagePluginValidation -quiet build
+		-skipPackagePluginValidation COMPILER_INDEX_STORE_ENABLE=NO -quiet build
 
 TEST_DEST   := platform=iOS Simulator,name=$(SIMULATOR)
 RESULTS     := $(CURDIR)/.build/results
@@ -91,14 +91,8 @@ test-go:
 test-ios: generate
 	TEST_DERIVED='$(TEST_DERIVED)' SIMULATOR='$(SIMULATOR)' ONLY='$(ONLY)' tools/dev/lock.sh tools/test/ios.sh
 
-test-ui: generate
-	@echo "==> UI tests ($(TEST_DEST))"
-	@rm -rf '$(RESULTS)/ui.xcresult' .build/ui-shots; mkdir -p '$(RESULTS)' .build/ui-shots
-	@cd ios && ../tools/dev/lock.sh xcodebuild test -project Waypoints.xcodeproj -scheme Waypoints \
-		-destination '$(TEST_DEST)' -derivedDataPath '$(DERIVED_DATA)' -skipPackagePluginValidation \
-		-resultBundlePath '$(RESULTS)/ui.xcresult' -quiet $(if $(ONLY),-only-testing:$(ONLY)) || status=$$?; \
-		xcrun xcresulttool export attachments --path '$(RESULTS)/ui.xcresult' --output-path '$(CURDIR)/.build/ui-shots' >/dev/null 2>&1 || true; \
-		python3 '$(CURDIR)/tools/test/name-shots.py' '$(CURDIR)/.build/ui-shots'; exit $${status:-0}
+test-ui:
+	ONLY='$(ONLY)' SIMULATOR='$(SIMULATOR)' BUNDLE_ID='$(BUNDLE_ID)' tools/dev/lock.sh tools/test/ui.sh
 
 test-site:
 	python3 tools/test/site.py
@@ -148,7 +142,7 @@ archive: generate
 	@echo "==> xcodebuild archive (Release)"
 	@cd ios && xcodebuild -project Waypoints.xcodeproj -scheme Waypoints -configuration Release \
 		-destination 'generic/platform=iOS' -derivedDataPath '$(DERIVED_DATA)' \
-		-archivePath '$(ARCHIVE)' -skipPackagePluginValidation -allowProvisioningUpdates \
+		-archivePath '$(ARCHIVE)' -skipPackagePluginValidation COMPILER_INDEX_STORE_ENABLE=NO -allowProvisioningUpdates \
 		$(if $(DEVELOPMENT_TEAM),DEVELOPMENT_TEAM=$(DEVELOPMENT_TEAM)) -quiet archive
 	@echo "==> $(ARCHIVE)"
 

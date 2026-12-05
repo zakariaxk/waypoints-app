@@ -78,7 +78,7 @@ build_once() {
   make generate
   (cd ios && xcodebuild -project Waypoints.xcodeproj -scheme Waypoints -configuration Debug \
     -destination 'generic/platform=iOS Simulator' -derivedDataPath "$DERIVED" \
-    -skipPackagePluginValidation -quiet build)
+    -skipPackagePluginValidation COMPILER_INDEX_STORE_ENABLE=NO -quiet build)
   BUILT=1
 }
 

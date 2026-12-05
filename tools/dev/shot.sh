@@ -24,7 +24,7 @@ APP="$DERIVED_DATA/Build/Products/Debug-iphonesimulator/Waypoints.app"
 if [ "${BUILD:-1}" != "0" ] || [ ! -d "$APP" ]; then
   make generate >/dev/null
   (cd ios && xcodebuild -project Waypoints.xcodeproj -scheme Waypoints \
-    -destination "platform=iOS Simulator,name=$SIMULATOR" -derivedDataPath "$DERIVED_DATA" -quiet build)
+    -destination "platform=iOS Simulator,name=$SIMULATOR" -derivedDataPath "$DERIVED_DATA" COMPILER_INDEX_STORE_ENABLE=NO -quiet build)
 fi
 
 xcrun simctl boot "$SIMULATOR" 2>/dev/null || true

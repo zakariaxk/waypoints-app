@@ -892,7 +892,7 @@ A package is done when `make build` and `make test` exit 0 with no warnings in t
 |---|---|
 | `make test-go` | `go test -race` in `server`, `tools/catalog`, `tools/guides`. Table tests per package; the privacy rules of section 2.1 have their own tests in `internal/privacy` and `internal/ws`. |
 | `make test-ios` | Swift Testing suites in `ios/Packages/WaypointsKit/Tests/<Module>Tests` (a folder is enough; `Package.swift` adds the target). `tools/test/ios.sh` builds for testing and runs each bundle with `xctest` in the simulator. `ONLY=<Module>Tests` runs one. |
-| `make test-ui` | `ios/UITests`: XCUITest opens every debug screen on preview data, asserts it renders and stays up, and exports one screenshot per screen to `.build/ui-shots/`. Screen-specific tests assert their controls by accessibility identifier. |
+| `make test-ui` | `tools/test/ui.sh`: launches every screen in `tools/test/screens.json` with `-wp-preview -wp-uicheck`; the app writes its accessibility tree (`ios/App/UICheck.swift`) and `tools/test/ui_assert.py` checks it: still running, every button labelled, no banned copy (PLAN 9.11), no raw keys or format specifiers, and the screen's own `expect`/`absent` strings. Screenshot and tree per screen in `.build/ui-shots/`. XCUITest was tried and dropped: its runner never starts on this machine. |
 | `make test-site` | `tools/test/site.py`: markup, links, and assets of every page in `site/`. |
 | `make check-db` | `supabase/checks.sql` against the local stack; every RLS policy and RPC has a check. |
 | `make cover` | Line coverage: Go per module, Swift per source file, into `.build/coverage/`. Targets: Go `internal/` 85%, Swift non-view logic 80%. |
