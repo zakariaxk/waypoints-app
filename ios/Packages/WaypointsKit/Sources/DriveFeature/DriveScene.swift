@@ -18,7 +18,7 @@ enum DriveScene {
     /// Road half-width in metres.
     static let halfW: Float = 4.5
 
-    /// Authored control polygon (~1.4 km lap).
+    /// Authored control polygon (~0.95 km lap).
     private static let control: [SIMD2<Float>] = [
         [0, 0], [70, -8], [130, -30], [165, -80], [160, -140], [120, -175],
         [55, -180], [10, -150], [-40, -160], [-95, -185], [-155, -170],

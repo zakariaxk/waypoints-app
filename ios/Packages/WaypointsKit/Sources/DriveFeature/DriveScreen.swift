@@ -68,7 +68,8 @@ private struct DriveView: View {
             HStack {
                 QuietButton("Close") { dismiss() }
                 Spacer()
-                Readout(Format.number(model.speedMph), unit: "mph", token: .readoutL)
+                let speed = model.speed
+                Readout(Format.number(speed.value), unit: speed.unit.symbol, token: .readoutL)
                 Spacer()
                 QuietButton("Reset") { model.reset() }
             }
@@ -155,7 +156,7 @@ final class DriveModel: NSObject, SCNSceneRendererDelegate {
     var throttle = 0.0
     var brake = 0.0
     var steer = 0.0
-    private(set) var speedMph = 0.0
+    private(set) var speedMps = 0.0
     private(set) var gear = 0
     private var lastTime: TimeInterval?
 
@@ -169,6 +170,12 @@ final class DriveModel: NSObject, SCNSceneRendererDelegate {
         for w in rig.vehicle.wheels { rig.node.addChildNode(w.node) }
         track.scene.physicsWorld.addBehavior(rig.vehicle)
         synth.apply(.drive(spec, mods: mods))
+    }
+
+    /// Your own speed on the loop, in the locale's road unit (SET-3).
+    var speed: Measurement<UnitSpeed> {
+        let unit: UnitSpeed = Locale.current.measurementSystem == .metric ? .kilometersPerHour : .milesPerHour
+        return Measurement(value: speedMps, unit: UnitSpeed.metersPerSecond).converted(to: unit)
     }
 
     func start() { synth.start() }
@@ -188,7 +195,7 @@ final class DriveModel: NSObject, SCNSceneRendererDelegate {
         let dt = min(lastTime.map { time - $0 } ?? 1.0 / 60, 0.05)
         lastTime = time
         rig.drive(throttle: throttle, brake: brake, steer: steer, dt: dt)
-        speedMph = rig.speedMps * 2.23694
+        speedMps = rig.speedMps
         gear = rig.gear
         synth.set(rpm: rig.rpm, load: throttle)
         chaseCamera()

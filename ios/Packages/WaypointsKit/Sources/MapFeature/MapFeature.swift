@@ -19,6 +19,9 @@ public enum MapFeature: FeatureModule {
         registry.registerDebugScreen("driver-peek") { AnyView(DebugDriverPeek(model: model)) }
         // Registered names win over the built-ins, so `debug/search` opens M2 rather than the tab.
         registry.registerDebugScreen("search") { AnyView(SearchView(model: model)) }
+        for state in DebugMapState.allCases {
+            registry.registerDebugScreen("map/\(state.rawValue)") { AnyView(DebugMap(env: env, registry: registry, state: state)) }
+        }
         #endif
         model.start()
     }
@@ -73,19 +76,17 @@ actor LiveEntityStore {
     /// Drops markers stale for 30 minutes (plan 9.8) and returns a snapshot when something changed.
     /// While any marker is up, a snapshot goes out once a second too: staleness is recomputed
     /// at draw time, so a quiet map still stops rings, dims, and ages labels (MAP-5).
-    func take() -> (entities: [Entity], cells: [CellAggregate])? {
-        let now = Date.now
+    /// `fresh` is true only when a server batch arrived since the last snapshot, so a heartbeat
+    /// never ends the connecting dim (MAP-13).
+    func take(now: Date = .now) -> (entities: [Entity], cells: [CellAggregate], fresh: Bool)? {
         let cutoff = now.addingTimeInterval(-30 * 60)
         let before = entities.count
         entities = entities.filter { $0.value.fixAt > cutoff }
-        var emit = dirty || entities.count != before
-        if !emit, !entities.isEmpty, now >= nextHeartbeat {
-            emit = true
-        }
-        guard emit else { return nil }
+        let fresh = dirty
+        guard fresh || entities.count != before || (!entities.isEmpty && now >= nextHeartbeat) else { return nil }
         dirty = false
         nextHeartbeat = now.addingTimeInterval(1)
-        return (Array(entities.values), Array(aggregates.values))
+        return (Array(entities.values), Array(aggregates.values), fresh)
     }
 }
 
@@ -93,9 +94,19 @@ struct EntityGroup: Identifiable {
     var id: RealtimeUID
     var members: [Entity]
     var center: Coordinate {
-        let n = Double(max(members.count, 1))
+        let n = Double(members.count)
         return Coordinate(latitude: members.map(\.coordinate.latitude).reduce(0, +) / n,
                           longitude: members.map(\.coordinate.longitude).reduce(0, +) / n)
+    }
+
+    /// The two silhouettes that peek from behind a cluster (plan 9.8): precise friends and
+    /// teammates first, then approximate ones, then drivers nearby; ties by uid.
+    var peeks: [Entity] {
+        func rank(_ e: Entity) -> Int {
+            if e.info?.relation == .nearby { return 2 }
+            return e.tier == .approximate ? 1 : 0
+        }
+        return Array(members.sorted { (rank($0), $0.uid) < (rank($1), $1.uid) }.prefix(2))
     }
 }
 
@@ -166,7 +177,7 @@ final class MapModel {
                 if let snap = await store.take() {
                     self?.entities = snap.entities
                     self?.cells = snap.cells
-                    self?.hasLiveBatch = true
+                    if snap.fresh { self?.hasLiveBatch = true }
                     if let self, case let .entity(uid) = self.selection, !snap.entities.contains(where: { $0.uid == uid }) {
                         self.selection = nil
                     }
@@ -319,14 +330,19 @@ final class MapModel {
     /// "2.1 mi north east", in the locale's road unit (SET-3).
     func distanceLine(to c: Coordinate) -> String {
         guard let me else { return "" }
-        let dLat = c.latitude - me.coordinate.latitude
-        let dLng = c.longitude - me.coordinate.longitude
+        return "\(distanceText(to: c)) \(Self.direction(from: me.coordinate, to: c))"
+    }
+
+    /// The eight-point compass direction from `a` to `b`. Longitude degrees shrink with latitude,
+    /// so the east-west leg is scaled by cos(latitude) before taking the bearing.
+    static func direction(from a: Coordinate, to b: Coordinate) -> String {
+        let dLat = b.latitude - a.latitude
+        let dLng = (b.longitude - a.longitude) * cos(a.latitude * .pi / 180)
         let angle = (atan2(dLng, dLat) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
         let dirs = [String(localized: "north", bundle: .module), String(localized: "north east", bundle: .module), String(localized: "east", bundle: .module),
                     String(localized: "south east", bundle: .module), String(localized: "south", bundle: .module), String(localized: "south west", bundle: .module),
                     String(localized: "west", bundle: .module), String(localized: "north west", bundle: .module)]
-        let dir = dirs[Int((angle + 22.5) / 45) % 8]
-        return "\(distanceText(to: c)) \(dir)"
+        return dirs[Int((angle + 22.5) / 45) % 8]
     }
 
     /// Straight-line distance from you, miles or kilometres by locale, one decimal.
@@ -401,6 +417,97 @@ private struct DebugDriverPeek: View {
             }
         }
         .background(Color.tarmac)
+    }
+}
+
+/// `waypoints://debug/map/<state>`: M1 in the states the live feed rarely shows (MAP-13).
+enum DebugMapState: String, CaseIterable {
+    /// The last snapshot at reduced opacity, waiting for the gateway.
+    case connecting
+    /// The offline banner over the saved snapshot.
+    case offline
+    /// Nobody around: "No friends on the map yet."
+    case empty
+    /// Location permission denied.
+    case noLocation = "no-location"
+}
+
+private struct DebugMap: View {
+    @State private var model: MapModel
+    let state: DebugMapState
+
+    init(env: AppEnvironment, registry: FeatureRegistry, state: DebugMapState) {
+        self.state = state
+        let realtime = HeldRealtime(inner: env.realtime, state: state)
+        let location: any LocationService = state == .noLocation ? PreviewLocationService(authorization: .denied) : env.location
+        _model = State(initialValue: MapModel(env: env.replacing(realtime: realtime, location: location), registry: registry))
+    }
+
+    var body: some View {
+        MapScreen(model: model).onAppear {
+            model.start()
+            // The banner normally waits 3 s; show it at once so the state holds still for a shot.
+            if state == .offline { model.showBanner = true }
+        }
+    }
+}
+
+/// Forwards to the real feed but keeps only its first entity batch (none when empty) and
+/// pins the connection state, so a debug screen holds still in one state.
+private actor HeldRealtime: RealtimeService {
+    let inner: any RealtimeService
+    let state: DebugMapState
+
+    init(inner: any RealtimeService, state: DebugMapState) {
+        self.inner = inner
+        self.state = state
+    }
+
+    func events() async -> AsyncStream<ServerEvent> {
+        let (stream, c) = AsyncStream<ServerEvent>.makeStream()
+        guard state != .empty else { return stream }
+        let inner = self.inner
+        let task = Task {
+            for await e in await inner.events() {
+                if case .entities = e { c.yield(e); break }
+            }
+        }
+        c.onTermination = { _ in task.cancel() }
+        return stream
+    }
+
+    func connectionState() async -> AsyncStream<ConnectionState> {
+        let state = self.state
+        return AsyncStream { c in
+            let task = Task {
+                switch state {
+                case .offline: c.yield(.offline)
+                case .connecting:
+                    // Live long enough for the first batch to land, then the connection drops.
+                    c.yield(.live)
+                    try? await Task.sleep(for: .seconds(1))
+                    c.yield(.connecting)
+                case .empty, .noLocation: c.yield(.live)
+                }
+            }
+            c.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    func setViewport(_ region: MapRegion) async { await inner.setViewport(region) }
+    func send(_ sample: LocationSample) async {}
+    func joinConvoy(_ id: ConvoyID) async { await inner.joinConvoy(id) }
+    func leaveConvoy() async { await inner.leaveConvoy() }
+    func activeConvoy() async -> AsyncStream<ConvoyState?> { await inner.activeConvoy() }
+    func currentConvoy() async -> ConvoyState? { await inner.currentConvoy() }
+}
+
+private extension AppEnvironment {
+    func replacing(realtime: any RealtimeService, location: any LocationService) -> AppEnvironment {
+        AppEnvironment(auth: auth, profiles: profiles, garage: garage, friends: friends, meets: meets, reports: reports,
+                       teams: teams, messages: messages, posts: posts, showdown: showdown, market: market, spots: spots,
+                       roads: roads, progress: progress, media: media, realtime: realtime, location: location,
+                       gateway: gateway, catalog: catalog, safety: safety, router: router, activity: activity, guides: guides)
     }
 }
 #endif

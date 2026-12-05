@@ -25,6 +25,18 @@ public enum ProgressFeature: FeatureModule {
         "meets_1": ("double", true), "convoy_1": ("chevrons", true), "spots_5": ("dots", true),
         "strip_1": ("checker", true), "roads_1": ("tread", true), "posts_5": ("comet", true),
     ]
+
+    /// The earned key to announce, if any, and the seen list to store (comma-separated keys).
+    /// On first run everything earned so far counts as seen, so nothing old is "new".
+    static func announce(earned: [String], seenRaw: String) -> (key: String?, seenRaw: String) {
+        if seenRaw.isEmpty { return (nil, (["-"] + earned).joined(separator: ",")) }
+        let seen = Set(seenRaw.split(separator: ",").map(String.init))
+        return (earned.first { !seen.contains($0) && unlocks[$0] != nil }, seenRaw)
+    }
+
+    static func seen(_ raw: String, adding key: String) -> String {
+        raw.isEmpty ? key : raw + "," + key
+    }
 }
 
 struct UnlockSection: MapSheetSection {
@@ -79,25 +91,15 @@ struct UnlockView: View {
             }
         }
         .task {
-            let seen = Set(seenRaw.split(separator: ",").map(String.init))
             guard let progress = try? await env.progress.myProgress() else { return }
-            let earned = progress.filter { $0.earnedAt != nil }.map(\.key)
-            if seenRaw.isEmpty {
-                seenRaw = (["-"] + earned).joined(separator: ",")       // first launch: nothing is "new"
-                return
-            }
-            if let key = earned.first(where: { !seen.contains($0) }), let u = ProgressFeature.unlocks[key] {
-                fresh = (key, u.name, u.trail)
-            }
+            let result = ProgressFeature.announce(earned: progress.filter { $0.earnedAt != nil }.map(\.key), seenRaw: seenRaw)
+            seenRaw = result.seenRaw
+            if let key = result.key, let u = ProgressFeature.unlocks[key] { fresh = (key, u.name, u.trail) }
         }
     }
 
     private func dismiss(_ key: String) {
-        seenRaw = (seenRaw.isEmpty ? [] : seenRaw.split(separator: ",").map(String.init)).appending(key).joined(separator: ",")
+        seenRaw = ProgressFeature.seen(seenRaw, adding: key)
         fresh = nil
     }
-}
-
-private extension Array {
-    func appending(_ e: Element) -> [Element] { self + [e] }
 }

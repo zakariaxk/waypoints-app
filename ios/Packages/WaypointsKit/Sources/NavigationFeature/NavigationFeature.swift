@@ -19,8 +19,8 @@ public enum NavigationFeature: FeatureModule {
             guard case let .navigatePath(path, name) = route, let end = path.last else { return nil }
             return AnyView(NavigationRoot(env: env, destination: end, name: name, path: path))
         }
-        registry.registerDebugScreen("stops") { AnyView(StopsSheet(model: .stopsSeed(env)).background(Color.tarmac).preferredColorScheme(.dark)) }
         #if DEBUG
+        registry.registerDebugScreen("stops") { AnyView(StopsSheet(model: .stopsSeed(env)).background(Color.tarmac).preferredColorScheme(.dark)) }
         registry.registerDebugScreen("nav-go") { AnyView(DebugNavGo(env: env)) }
         #endif
     }
@@ -122,10 +122,7 @@ final class NavigationModel {
     var stopsError = false
     /// Reached the stop; waiting for the route on to the destination.
     @ObservationIgnored var continuing = false
-    @ObservationIgnored var stopSearch = 0
-    @ObservationIgnored var stopPending = 0
-    @ObservationIgnored var stopFailed = false
-    @ObservationIgnored var stopFound: [(name: String, at: CLLocationCoordinate2D, off: Double)] = []
+    @ObservationIgnored var stopTask: Task<Void, Never>?
     /// The meet at this destination that you're Going to, if any. Navigating marks you "on the way".
     @ObservationIgnored private var meet: MeetID?
     @ObservationIgnored private var monitor = NWPathMonitor()
@@ -144,6 +141,8 @@ final class NavigationModel {
     @ObservationIgnored private var offSince: Date?
     @ObservationIgnored private var lastReroute = Date.distantPast
     @ObservationIgnored private var task: Task<Void, Never>?
+    /// The route request in flight; a newer request replaces it.
+    @ObservationIgnored private var routing: Task<Void, Never>?
     @ObservationIgnored private let voice = AVSpeechSynthesizer()
     var muted = UserDefaults.standard.bool(forKey: "nav.muted") {
         didSet {
@@ -281,6 +280,8 @@ final class NavigationModel {
 
     func teardown() {
         convoyTask?.cancel()
+        routing?.cancel()
+        stopTask?.cancel()
         monitor.cancel()
         watching = false
     }
@@ -316,8 +317,11 @@ final class NavigationModel {
         // A stop wins; otherwise the next leg along a multi-leg path, else the destination.
         let request = Self.request(from: origin, to: stop?.coordinate ?? legs.first?.at ?? destination.cl)
         request.requestsAlternateRoutes = alternates
-        MKDirections(request: request).calculate { response, _ in
-            MainActor.assumeIsolated { self.received(response?.routes ?? []) }
+        routing?.cancel()
+        routing = Task {
+            let found = await Self.routes(request)
+            guard !Task.isCancelled else { return }
+            received(found)
         }
     }
 
@@ -372,11 +376,16 @@ final class NavigationModel {
         return best
     }
 
-    /// Fewest clearance hazards among routes within 20% of the fastest.
     func bestIndex() -> Int {
-        guard let fastest = routes.map(\.route.expectedTravelTime).min() else { return 0 }
-        let candidates = routes.indices.filter { routes[$0].route.expectedTravelTime <= fastest * 1.2 }
-        return candidates.min { routes[$0].clearanceHazards(for: clearance).count < routes[$1].clearanceHazards(for: clearance).count } ?? 0
+        Self.bestIndex(times: routes.map(\.route.expectedTravelTime), hazards: routes.map { $0.clearanceHazards(for: clearance).count })
+    }
+
+    /// Fewest clearance hazards among routes within 20% of the fastest; ties go to the earlier
+    /// (MapKit's preferred) route.
+    static func bestIndex(times: [TimeInterval], hazards: [Int]) -> Int {
+        guard let fastest = times.min() else { return 0 }
+        let candidates = times.indices.filter { times[$0] <= fastest * 1.2 }
+        return candidates.min { hazards[$0] < hazards[$1] } ?? 0
     }
 
     func cycleCar() {
@@ -473,7 +482,7 @@ final class NavigationModel {
                 calculate(from: here)
             } else {
                 arrived = true
-                say(String(localized: "You've arrived", bundle: .module), key: "arrive")
+                say(String(localized: "You've arrived", bundle: .module))
             }
         }
 
@@ -489,10 +498,10 @@ final class NavigationModel {
                 if mark == 25 {
                     // The last step is the arrival itself; the "You've arrived" line covers it.
                     if stepIndex + 1 < steps.count - 1 {
-                        say(phrase.prefix(1).uppercased() + phrase.dropFirst(), key: key)
+                        say(phrase.prefix(1).uppercased() + phrase.dropFirst())
                     }
                 } else {
-                    say(String(localized: "In \(Self.distance(toManeuver, spoken: true)), \(phrase)", bundle: .module), key: key)
+                    say(String(localized: "In \(Self.distance(toManeuver, spoken: true)), \(phrase)", bundle: .module))
                 }
             }
         }
@@ -513,7 +522,7 @@ final class NavigationModel {
                     let key = "h-\(ahead.report.id)"
                     if !spoken.contains(key) {
                         spoken.insert(key)
-                        say(String(localized: "\(Self.kindName(ahead.report.kind)) in \(Self.distance(ahead.meters, spoken: true))", bundle: .module), key: key)
+                        say(Self.hazardLine(ahead.report.kind, ahead.meters, spoken: true))
                     }
                 }
             } else {
@@ -537,7 +546,7 @@ final class NavigationModel {
         Task { try? await gateway.voteReport(p.id, stillThere: yes) }
     }
 
-    private func say(_ text: String, key: String) {
+    private func say(_ text: String) {
         guard !muted else { return }
         voice.speak(AVSpeechUtterance(string: text))
     }
@@ -590,6 +599,25 @@ final class NavigationModel {
         let deg = atan2(y, x) * 180 / .pi
         return deg < 0 ? deg + 360 : deg
     }
+
+    /// "Speed bump in 250 ft" (M4 hazard strip), spelled out for voice.
+    static func hazardLine(_ kind: ReportKind, _ meters: Double, spoken: Bool = false) -> String {
+        String(localized: "\(kindName(kind)) in \(distance(meters, spoken: spoken))", bundle: .module)
+    }
+
+    /// "2 speed bumps, 1 steep entrance" (M3): a count per kind, in report-kind order.
+    static func clearanceLine(_ hazards: [Report]) -> String {
+        ReportKind.allCases.compactMap { kind -> String? in
+            let n = hazards.filter { $0.kind == kind }.count
+            guard n > 0 else { return nil }
+            let name = kindName(kind).lowercased()
+            return n == 1 ? String(localized: "1 \(name)", bundle: .module) : String(localized: "\(n) \(name)s", bundle: .module)
+        }
+        .joined(separator: ", ")
+    }
+
+    /// Whole minutes for a duration, rounded; never negative.
+    static func minutes(_ seconds: TimeInterval) -> Int { max(0, Int((seconds / 60).rounded())) }
 
     static func kindName(_ k: ReportKind) -> String {
         switch k {
@@ -778,7 +806,7 @@ struct RoutePreview: View {
         let hazards = r.clearanceHazards(for: model.clearance)
         return VStack(alignment: .leading, spacing: Space.s2) {
             HStack(alignment: .firstTextBaseline, spacing: Space.s8) {
-                Text(verbatim: "\(Int((r.route.expectedTravelTime + (model.stop?.onward?.expectedTravelTime ?? 0)) / 60))").font(TypeToken.readoutL.font)
+                Text(verbatim: "\(NavigationModel.minutes(r.route.expectedTravelTime + (model.stop?.onward?.expectedTravelTime ?? 0)))").font(TypeToken.readoutL.font)
                     .foregroundStyle(selected ? Color.sodium : Color.chalk)
                     + Text(verbatim: thinSpace + String(localized: "min", bundle: .module)).font(TypeToken.readoutS.font)
                     .foregroundStyle(Color.dust)
@@ -791,8 +819,7 @@ struct RoutePreview: View {
                 if hazards.isEmpty {
                     Text("Clear for a lowered car", bundle: .module).typeStyle(.sub).foregroundStyle(Color.go)
                 } else {
-                    let counts = Dictionary(grouping: hazards, by: \.kind).map { "\($0.value.count) \(NavigationModel.kindName($0.key).lowercased())\($0.value.count > 1 ? "s" : "")" }
-                    Text(verbatim: counts.joined(separator: ", ")).typeStyle(.sub).foregroundStyle(Color.sodium)
+                    Text(verbatim: NavigationModel.clearanceLine(hazards)).typeStyle(.sub).foregroundStyle(Color.sodium)
                 }
             }
         }
@@ -828,7 +855,7 @@ struct GuidanceView: View {
             VStack(spacing: 0) {
                 banner.padding(.top, Space.s8)
                 if let h = model.hazardAhead {
-                    Text(verbatim: "\(NavigationModel.kindName(h.kind)) in \(NavigationModel.distance(model.hazardDistance))")
+                    Text(verbatim: NavigationModel.hazardLine(h.kind, model.hazardDistance))
                         .typeStyle(.bodyStrong).foregroundStyle(Color.asphalt)
                         .frame(maxWidth: .infinity).padding(Space.s8)
                         .background(Color.sodium, in: RoundedRectangle(cornerRadius: Radius.r12))
@@ -925,7 +952,7 @@ struct GuidanceView: View {
         HStack(spacing: Space.s16) {
             let eta = model.arrival
             VStack(alignment: .leading, spacing: Space.s2) {
-                (Text(verbatim: eta.formatted(date: .omitted, time: .shortened) + " · \(max(0, Int(eta.timeIntervalSinceNow / 60)))")
+                (Text(verbatim: eta.formatted(date: .omitted, time: .shortened) + " · \(NavigationModel.minutes(eta.timeIntervalSinceNow))")
                     .font(TypeToken.readoutM.font).foregroundStyle(Color.chalk)
                     + Text(verbatim: thinSpace + String(localized: "min", bundle: .module)).font(TypeToken.readoutS.font)
                     .foregroundStyle(Color.dust))

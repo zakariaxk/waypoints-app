@@ -95,7 +95,7 @@ struct MapScreen: View {
                 }
                 ForEach(groups.filter { $0.members.count > 1 }) { g in
                     Annotation("", coordinate: g.center.cl, anchor: .center) {
-                        Button { focus(g.center, zoom: 2) } label: { ClusterMarker(count: g.members.count) }
+                        Button { focus(g.center, zoom: 2) } label: { cluster(g) }
                             .buttonStyle(PressScaleStyle())
                     }
                     .annotationTitles(.hidden)
@@ -154,16 +154,33 @@ struct MapScreen: View {
         let icon = e.info?.markerIcon.isEmpty == false ? e.info!.markerIcon : "coupe"
         let line = model.distanceLine(to: e.coordinate)
         let place: String? = line.isEmpty ? nil : line
-        switch (e.info?.relation, e.tier) {
-        case (.nearby?, _):
-            VehicleMarker(icon: icon, paint: .dust, role: .stranger, selected: selected, detail: place)
-        case (_, .approximate):
-            VehicleMarker(icon: icon, paint: paint, role: .approximate, staleness: e.staleness, selected: selected, detail: place)
-        default:
-            VehicleMarker(icon: icon, paint: paint, role: .friend(name: e.info?.displayName ?? ""), heading: e.heading,
-                          moving: e.moving, staleness: e.staleness, selected: selected, detail: place)
-                .opacity(model.hasLiveBatch ? 1 : 0.5)
+        // Connecting (MAP-13): every marker draws from the last snapshot at half opacity.
+        Group {
+            switch (e.info?.relation, e.tier) {
+            case (.nearby?, _):
+                VehicleMarker(icon: icon, paint: .dust, role: .stranger, selected: selected, detail: place)
+            case (_, .approximate):
+                VehicleMarker(icon: icon, paint: paint, role: .approximate, staleness: e.staleness, selected: selected, detail: place)
+            default:
+                VehicleMarker(icon: icon, paint: paint, role: .friend(name: e.info?.displayName ?? ""), heading: e.heading,
+                              moving: e.moving, staleness: e.staleness, selected: selected, detail: place)
+            }
         }
+        .opacity(model.hasLiveBatch ? 1 : Opacity.inactive)
+    }
+
+    /// A cluster: the count circle with its two highest-priority silhouettes peeking from behind (plan 9.8).
+    private func cluster(_ g: EntityGroup) -> some View {
+        ZStack {
+            ForEach(Array(g.peeks.enumerated()), id: \.element.uid) { i, e in
+                SilhouetteIcon(e.info?.markerIcon.isEmpty == false ? e.info!.markerIcon : "coupe",
+                               paint: e.info?.relation == .nearby ? .dust : e.info.map { Color(rgb: $0.paintRGB) } ?? .dust)
+                    .frame(width: Size.Marker.stranger, height: Size.Marker.stranger)
+                    .offset(x: i == 0 ? -Space.s16 : Space.s16, y: -Space.s12)
+            }
+            ClusterMarker(count: g.members.count)
+        }
+        .opacity(model.hasLiveBatch ? 1 : Opacity.inactive)
     }
 
     // MARK: Floating controls
@@ -229,7 +246,7 @@ struct MapScreen: View {
         }
         .padding(.horizontal, Space.margin)
         .padding(.top, Space.s8)
-        .confirmationDialog("Add here", isPresented: Binding(get: { addPoint != nil }, set: { if !$0 { addPoint = nil } })) {
+        .confirmationDialog(Text("Add here", bundle: .module), isPresented: Binding(get: { addPoint != nil }, set: { if !$0 { addPoint = nil } })) {
             ForEach(model.registry.mapActions, id: \.id) { action in
                 Button(action.title) {
                     if let p = addPoint { action.perform(at: p, router: model.env.router) }
@@ -253,19 +270,19 @@ struct MapScreen: View {
         .buttonStyle(PressScaleStyle())
         .contextMenu {
             if ghost {
-                Button("Stop ghost mode") { model.setGhost(until: nil) }
+                Button { model.setGhost(until: nil) } label: { Text("Stop ghost mode", bundle: .module) }
             } else {
-                Button("Go ghost for 1 hour") { model.setGhost(until: .now.addingTimeInterval(3600)) }
-                Button("Until tomorrow") { model.setGhost(until: Self.tomorrowSix) }
-                Button("Until I turn it off") { model.setGhost(until: .distantFuture) }
+                Button { model.setGhost(until: .now.addingTimeInterval(3600)) } label: { Text("Go ghost for 1 hour", bundle: .module) }
+                Button { model.setGhost(until: Self.tomorrowSix()) } label: { Text("Until tomorrow", bundle: .module) }
+                Button { model.setGhost(until: .distantFuture) } label: { Text("Until I turn it off", bundle: .module) }
             }
         }
         .accessibilityLabel(ghost ? Text("Ghost mode on. Privacy settings", bundle: .module) : Text("Privacy settings", bundle: .module))
     }
 
-    static var tomorrowSix: Date {
-        let cal = Calendar.current
-        let t = cal.date(byAdding: .day, value: 1, to: .now) ?? .now
+    /// "Until tomorrow": 6:00 the next morning.
+    static func tomorrowSix(from now: Date = .now, calendar cal: Calendar = .current) -> Date {
+        let t = cal.date(byAdding: .day, value: 1, to: now) ?? now
         return cal.date(bySettingHour: 6, minute: 0, second: 0, of: t) ?? t
     }
 
@@ -350,7 +367,7 @@ struct MapScreen: View {
                 }
             } else {
                 let n = model.friendsOut.count
-                (n == 1 ? Text("1 friend out", bundle: .module) : Text("\(n) friends out", bundle: .module)).typeStyle(.bodyStrong).foregroundStyle(Color.chalk)
+                (n == 0 ? Text("No friends out", bundle: .module) : n == 1 ? Text("1 friend out", bundle: .module) : Text("\(n) friends out", bundle: .module)).typeStyle(.bodyStrong).foregroundStyle(Color.chalk)
             }
         }
         .padding(.horizontal, Space.margin)

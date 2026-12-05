@@ -52,6 +52,13 @@ enum ReportText {
         case .redLightCamera: String(localized: "Red-light camera", bundle: .module)
         }
     }
+
+    /// SAFE-3: reports, and reports by authors, the user filed a content report on stay hidden for them.
+    static func visible(_ reports: [Report], hiding hidden: Set<ContentRef>) -> [Report] {
+        reports.filter {
+            !hidden.contains(ContentRef(kind: .report, id: $0.id.description)) && !hidden.contains(.user($0.authorID))
+        }
+    }
 }
 
 struct ReportsLayer: MapLayerProvider {
@@ -62,12 +69,8 @@ struct ReportsLayer: MapLayerProvider {
         AsyncStream { c in
             let task = Task {
                 let reports = (try? await env.reports.reports(in: region)) ?? []
-                // SAFE-3: reports and authors the user reported stay hidden for them.
                 let hidden = (try? await env.safety.reportedTargets()) ?? []
-                c.yield(reports.filter {
-                    !hidden.contains(ContentRef(kind: .report, id: $0.id.description))
-                        && !hidden.contains(ContentRef(kind: .user, id: $0.authorID.description))
-                }.map { r in
+                c.yield(ReportText.visible(reports, hiding: hidden).map { r in
                     MapItem(id: r.id.description, coordinate: r.coordinate, glyph: .report(r.kind), tint: .sodium,
                             title: ReportText.name(r.kind), priority: r.kind.affectsClearance ? 2 : 3)
                 })
@@ -112,12 +115,8 @@ struct ReportsSectionView: View {
         }
         .task(id: "\(region.hashValue)-\(reload)") {
             if let list = try? await env.reports.reports(in: region) {
-                // SAFE-3: reports and authors the user reported stay hidden for them.
                 let hidden = (try? await env.safety.reportedTargets()) ?? []
-                reports = list.filter {
-                    !hidden.contains(ContentRef(kind: .report, id: $0.id.description))
-                        && !hidden.contains(ContentRef(kind: .user, id: $0.authorID.description))
-                }
+                reports = ReportText.visible(list, hiding: hidden)
             }
         }
         .task {
@@ -247,7 +246,7 @@ struct ReportDetail: View {
                     Text(verbatim: ReportText.name(r.kind)).typeStyle(.title).foregroundStyle(Color.chalk)
                     Spacer()
                     Menu {
-                        Button("Report") { env.router.open(.reportContent(ContentRef(kind: .report, id: r.id.description))) }
+                        Button { env.router.open(.reportContent(ContentRef(kind: .report, id: r.id.description))) } label: { Text("Report", bundle: .module) }
                     } label: { Image.symbol(Symbol.more).foregroundStyle(Color.chalk).frame(width: Size.hitTarget, height: Size.hitTarget) }
                     .accessibilityLabel(Text("More options", bundle: .module))
                 }
@@ -285,10 +284,8 @@ struct ReportDetail: View {
         .padding(.horizontal, Space.margin)
         .task {
             do { report = try await env.reports.report(reportID) } catch { missing = true }
-            // SAFE-3: a report the user filed a content report on is gone for them.
             let hidden = (try? await env.safety.reportedTargets()) ?? []
-            if let r = report, hidden.contains(ContentRef(kind: .report, id: r.id.description))
-                || hidden.contains(ContentRef(kind: .user, id: r.authorID.description)) {
+            if let r = report, ReportText.visible([r], hiding: hidden).isEmpty {
                 report = nil
                 missing = true
                 return

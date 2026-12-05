@@ -19,14 +19,24 @@ enum HelpText {
     }
 
     static let anonymous = String(localized: "A driver needs a hand", bundle: .module)
-    static var disclosure: LocalizedStringKey {
-        "This shares your exact spot with the people you pick until you clear it. For an emergency, call emergency services."
-    }
-    static var homeZone: LocalizedStringKey {
-        "You're inside a home zone. Home zones don't apply to a help request: the people you pick see this exact spot."
-    }
 
     static func who(_ r: HelpRequest) -> String { r.isMine ? String(localized: "You", bundle: .module) : (r.displayName ?? anonymous) }
+
+    /// SAFE-3: requests, and requests by people, the user reported stay hidden for them; their own
+    /// request always stays so they can watch its status.
+    static func visible(_ requests: [HelpRequest], hiding hidden: Set<ContentRef>) -> [HelpRequest] {
+        requests.filter { r in
+            r.isMine || (!hidden.contains(.help(r.id)) && r.requesterID.map { hidden.contains(.user($0)) } != true)
+        }
+    }
+
+    /// The map sheet's order: yours first, then newest first.
+    static func ordered(_ requests: [HelpRequest]) -> [HelpRequest] {
+        requests.sorted { a, b in
+            if a.isMine != b.isMine { return a.isMine }
+            return a.createdAt > b.createdAt
+        }
+    }
 }
 
 extension MapGlyph {
@@ -43,13 +53,8 @@ struct HelpLayer: MapLayerProvider {
         AsyncStream { c in
             let task = Task {
                 let requests = (try? await env.gateway.helpRequests(in: region)) ?? []
-                // SAFE-3: requests and requesters the user reported stay hidden for them;
-                // their own request always stays so they can watch its status.
                 let hidden = (try? await env.safety.reportedTargets()) ?? []
-                c.yield(requests.filter { r in
-                    r.isMine || (!hidden.contains(ContentRef.help(r.id))
-                        && r.requesterID.map({ hidden.contains(.user($0)) }) != true)
-                }.map { r in
+                c.yield(HelpText.visible(requests, hiding: hidden).map { r in
                     MapItem(id: r.id.description, coordinate: r.coordinate, glyph: .help, tint: .brake,
                             title: HelpText.who(r), priority: 10)
                 })
@@ -77,19 +82,11 @@ struct HelpSectionView: View {
     @State private var requests: [HelpRequest] = []
     @State private var reload = 0
 
-    /// Yours first, then newest first.
-    private var ordered: [HelpRequest] {
-        requests.sorted { a, b in
-            if a.isMine != b.isMine { return a.isMine }
-            return a.createdAt > b.createdAt
-        }
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !requests.isEmpty {
                 SectionLabel("NEEDS A HAND")
-                ForEach(ordered) { r in
+                ForEach(HelpText.ordered(requests)) { r in
                     Button { env.router.open(.help(r.id)) } label: {
                         Row(Text(verbatim: HelpText.who(r)),
                             subtitle: Text(verbatim: HelpText.name(r.kind)),
@@ -108,12 +105,8 @@ struct HelpSectionView: View {
         }
         .task(id: "\(region.hashValue)-\(reload)") {
             if let list = try? await env.gateway.helpRequests(in: region) {
-                // SAFE-3: same hide as the layer; your own request stays.
                 let hidden = (try? await env.safety.reportedTargets()) ?? []
-                requests = list.filter { r in
-                    r.isMine || (!hidden.contains(ContentRef.help(r.id))
-                        && r.requesterID.map({ hidden.contains(.user($0)) }) != true)
-                }
+                requests = HelpText.visible(list, hiding: hidden)
             }
         }
         .task {
@@ -177,9 +170,11 @@ struct AskForHelp: View {
                         showsDivider: false,
                         trailing: { Toggle("", isOn: $showNearby).labelsHidden().tint(.sodium) })
                         .padding(.horizontal, -Space.margin)
-                    Text(HelpText.disclosure).typeStyle(.sub).foregroundStyle(Color.chalk)
+                    Text("This shares your exact spot with the people you pick until you clear it. For an emergency, call emergency services.", bundle: .module)
+                        .typeStyle(.sub).foregroundStyle(Color.chalk)
                     if inHomeZone {
-                        Text(HelpText.homeZone).typeStyle(.foot).foregroundStyle(Color.sodium)
+                        Text("You're inside a home zone. Home zones don't apply to a help request: the people you pick see this exact spot.", bundle: .module)
+                            .typeStyle(.foot).foregroundStyle(Color.sodium)
                     }
                     if let error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
                     PrimaryButton("Ask for a hand", isLoading: posting) { post() }
@@ -219,14 +214,13 @@ struct AskForHelp: View {
     }
 
     private func post() {
-        guard let kind else { return }
+        // The button stays disabled until `locate()` settles on a point: posting at the map's
+        // centre would not be the "exact spot" the sheet disclosed.
+        guard let kind, let point else { return }
         posting = true
         error = nil
         let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
-        // `locate()` may still be running; the fallback is the map's center, possibly miles
-        // off — wait for the real fix before posting at the "exact spot" we disclosed.
-        let draft = HelpDraft(kind: kind, coordinate: point ?? fallback, note: trimmed.isEmpty ? nil : trimmed,
-                              showNearby: showNearby)
+        let draft = HelpDraft(kind: kind, coordinate: point, note: trimmed.isEmpty ? nil : trimmed, showNearby: showNearby)
         Task {
             defer { posting = false }
             do {
@@ -323,9 +317,9 @@ struct HelpDetail: View {
                 // SAFE-1, X1: the request itself is reportable by id, so the anonymous nearby
                 // form can be reported without the client ever learning who posted it.
                 Menu {
-                    Button("Report") { env.router.open(.reportContent(.help(r.id))) }
+                    Button { env.router.open(.reportContent(.help(r.id))) } label: { Text("Report", bundle: .module) }
                     if let requester = r.requesterID {
-                        Button("Report person") { env.router.open(.reportContent(.user(requester))) }
+                        Button { env.router.open(.reportContent(.user(requester))) } label: { Text("Report person", bundle: .module) }
                     }
                 } label: { Image.symbol(Symbol.more).foregroundStyle(Color.chalk).frame(width: Size.hitTarget, height: Size.hitTarget) }
                 .accessibilityLabel(Text("More", bundle: .module))
@@ -374,11 +368,9 @@ struct HelpDetail: View {
         do {
             request = try await env.gateway.helpRequest(requestID)
             error = nil
-            // SAFE-3: a request the user reported is gone for them; their own stays.
             if let r = request, !r.isMine {
                 let hidden = (try? await env.safety.reportedTargets()) ?? []
-                if hidden.contains(ContentRef.help(r.id))
-                    || r.requesterID.map({ hidden.contains(.user($0)) }) == true {
+                if HelpText.visible([r], hiding: hidden).isEmpty {
                     request = nil
                     gone = true
                 }

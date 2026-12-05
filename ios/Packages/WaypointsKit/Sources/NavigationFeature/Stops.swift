@@ -35,7 +35,7 @@ struct Stop: Identifiable {
 }
 
 extension NavigationModel {
-    static func request(from origin: CLLocationCoordinate2D?, to end: CLLocationCoordinate2D) -> MKDirections.Request {
+    nonisolated static func request(from origin: CLLocationCoordinate2D?, to end: CLLocationCoordinate2D) -> MKDirections.Request {
         let request = MKDirections.Request()
         request.source = origin.map { MKMapItem(placemark: MKPlacemark(coordinate: $0)) } ?? .forCurrentLocation()
         request.destination = MKMapItem(placemark: MKPlacemark(coordinate: end))
@@ -43,12 +43,24 @@ extension NavigationModel {
         return request
     }
 
+    /// MapKit's async calls hand back non-Sendable responses, so they run here, off the main
+    /// actor, and only the routes come back (`sending`: nothing else holds them).
+    nonisolated static func routes(_ request: sending MKDirections.Request) async -> sending [MKRoute] {
+        (try? await MKDirections(request: request).calculate().routes) ?? []
+    }
+
+    /// Named points of interest for a request, as plain values. Throws what MapKit throws.
+    nonisolated static func places(_ request: sending MKLocalPointsOfInterestRequest) async throws -> [(name: String, at: CLLocationCoordinate2D)] {
+        try await MKLocalSearch(request: request).start().mapItems.map { ($0.name ?? "", $0.placemark.coordinate) }
+    }
+
     /// Searches near three points of the route still ahead, then measures the four places closest
-    /// to it (two `MKDirections` requests each).
+    /// to it (two `MKDirections` requests each). A newer search replaces one in flight.
     func findStops(_ kind: StopKind) {
         stopKind = kind
         stops = []
         stopsError = false
+        stopTask?.cancel()
         guard let r = current else { return }
         var path = Self.sample(r.route.polyline, every: 20)
         guard !path.isEmpty else { return }
@@ -56,71 +68,53 @@ extension NavigationModel {
             path.removeFirst(max(0, min(path.count - 1, Int(Double(path.count) * (1 - remaining / r.route.distance)))))
         }
         stopsLoading = true
-        stopSearch += 1
-        stopFound = []
-        stopFailed = false
-        stopPending = 3
-        let search = stopSearch, base = arrival.timeIntervalSinceNow
-        for quarter in 1...3 {
-            let center = path[(path.count - 1) * quarter / 4]
-            let request = MKLocalPointsOfInterestRequest(center: center.cl, radius: 2000)
-            request.pointOfInterestFilter = MKPointOfInterestFilter(including: kind.categories)
-            MKLocalSearch(request: request).start { response, error in
-                let places = (response?.mapItems ?? []).map { (name: $0.name ?? "", at: $0.placemark.coordinate) }
-                // "Nothing found" arrives as an error too; it is an empty result, not a failure.
-                let failed = response == nil && (error as? MKError)?.code != .placemarkNotFound
-                MainActor.assumeIsolated { self.searched(places, failed: failed, near: center, search: search, base: base) }
-            }
-        }
-    }
-
-    private func searched(_ places: [(name: String, at: CLLocationCoordinate2D)], failed: Bool, near: Coordinate, search: Int, base: TimeInterval) {
-        guard search == stopSearch else { return }
-        stopPending -= 1
-        if failed { stopFailed = true }
-        for p in places where !p.name.isEmpty
-            && !stopFound.contains(where: { $0.at.latitude == p.at.latitude && $0.at.longitude == p.at.longitude }) {
-            stopFound.append((p.name, p.at, near.distance(to: Coordinate(latitude: p.at.latitude, longitude: p.at.longitude))))
-        }
-        guard stopPending == 0 else { return }
-        let picks = stopFound.sorted { $0.off < $1.off }.prefix(4)
-        stopFound = []
-        guard !picks.isEmpty else {
-            stopsLoading = false
-            stopsError = stopFailed
-            return
-        }
-        stopPending = picks.count
-        let origin = me, end = destination.cl
-        for p in picks {
-            let name = p.name, at = p.at
-            MKDirections(request: Self.request(from: origin, to: at)).calculate { response, _ in
-                let there = response?.routes.first?.expectedTravelTime
-                MainActor.assumeIsolated {
-                    guard let there else { self.measured(nil, search: search); return }
-                    MKDirections(request: Self.request(from: at, to: end)).calculate { response, _ in
-                        MainActor.assumeIsolated {
-                            self.measured((response?.routes.first).map {
-                                Stop(name: name, coordinate: at, detour: max(0, there + $0.expectedTravelTime - base), onward: $0)
-                            }, search: search)
-                        }
-                    }
+        let base = arrival.timeIntervalSinceNow, origin = me, end = destination.cl
+        let centers = (1...3).map { path[(path.count - 1) * $0 / 4] }
+        stopTask = Task {
+            var found: [Candidate] = []
+            var failed = false
+            for center in centers {
+                let request = MKLocalPointsOfInterestRequest(center: center.cl, radius: 2000)
+                request.pointOfInterestFilter = MKPointOfInterestFilter(including: kind.categories)
+                do {
+                    found += try await Self.places(request).map { Candidate(name: $0.name, at: $0.at, near: center) }
+                } catch {
+                    // "Nothing found" arrives as an error too; it is an empty result, not a failure.
+                    if (error as? MKError)?.code != .placemarkNotFound { failed = true }
                 }
             }
+            let picks = Self.closest(found, limit: 4)
+            var measured: [Stop] = []
+            for c in picks {
+                guard let there = await Self.routes(Self.request(from: origin, to: c.at)).first,
+                      let onward = await Self.routes(Self.request(from: c.at, to: end)).first
+                else { continue }
+                measured.append(Stop(name: c.name, coordinate: c.at,
+                                     detour: max(0, there.expectedTravelTime + onward.expectedTravelTime - base), onward: onward))
+            }
+            guard !Task.isCancelled else { return }
+            stops = measured.sorted { $0.detour < $1.detour }
+            stopsLoading = false
+            stopsError = stops.isEmpty && (failed || !picks.isEmpty)
         }
     }
 
-    private func measured(_ found: Stop?, search: Int) {
-        guard search == stopSearch else { return }
-        stopPending -= 1
-        if let found {
-            stops.append(found)
-            stops.sort { $0.detour < $1.detour }
+    /// A place found near a point of the route.
+    struct Candidate {
+        let name: String
+        let at: CLLocationCoordinate2D
+        let near: Coordinate
+        var off: Double { near.distance(to: Coordinate(latitude: at.latitude, longitude: at.longitude)) }
+    }
+
+    /// The named places nearest the route, each place once (the three searches overlap).
+    static func closest(_ found: [Candidate], limit: Int) -> [Candidate] {
+        var unique: [Candidate] = []
+        for c in found where !c.name.isEmpty
+            && !unique.contains(where: { $0.at.latitude == c.at.latitude && $0.at.longitude == c.at.longitude }) {
+            unique.append(c)
         }
-        if stopPending == 0 {
-            stopsLoading = false
-            stopsError = stops.isEmpty
-        }
+        return Array(unique.sorted { $0.off < $1.off }.prefix(limit))
     }
 
     /// Routes to the stop first; reaching it carries on to the destination.
@@ -135,6 +129,7 @@ extension NavigationModel {
     }
 
     /// The "Add a stop" sheet with results, for `waypoints://debug/stops`.
+    #if DEBUG
     static func stopsSeed(_ env: AppEnvironment) -> NavigationModel {
         let model = NavigationModel(env: env, destination: Coordinate(latitude: 39.9412, longitude: -75.0246), name: "Cherry Hill Mall")
         model.stops = [
@@ -144,6 +139,7 @@ extension NavigationModel {
         ]
         return model
     }
+    #endif
 }
 
 struct StopsSheet: View {

@@ -17,8 +17,31 @@ public enum SpotsFeature: FeatureModule {
     public static func register(in registry: FeatureRegistry, env: AppEnvironment) {
         registry.registerMapAction(SpotAction())
         registry.registerRoute(.spotCar, presentation: .fullScreen) { _ in AnyView(SpotFlow(env: env)) }
+        #if DEBUG
+        registry.registerDebugScreen("spot/review") { AnyView(DebugSpotReview(env: env)) }
+        #endif
     }
 }
+
+#if DEBUG
+/// `waypoints://debug/spot/review`: M12 after capture, on the first seed spot's photo.
+private struct DebugSpotReview: View {
+    let env: AppEnvironment
+    @State private var photo: UIImage?
+
+    var body: some View {
+        Group {
+            if let photo { SpotFlow(env: env, photo: photo) } else { Color.asphalt }
+        }
+        .task {
+            guard let me = await env.auth.currentSession()?.userID,
+                  let spot = try? await env.spots.spots(by: me).first,
+                  let data = try? Data(contentsOf: env.media.publicURL(bucket: .spots, path: spot.photoPath)) else { return }
+            photo = UIImage(data: data)
+        }
+    }
+}
+#endif
 
 struct SpotAction: MapAction {
     var id: String { "spot" }
@@ -89,12 +112,16 @@ enum PlateBlur {
 
 struct SpotFlow: View {
     let env: AppEnvironment
+    /// A photo to review instead of opening the camera (the debug review state).
+    var photo: UIImage?
     @Environment(\.dismiss) private var dismiss
     /// Reduce Motion: the photo doesn't fly into the result; ids differ so it crossfades.
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var image: UIImage?
     @State private var boxes: [BlurBox] = []
-    @State private var showCamera = true
+    /// `image` with `boxes` applied, redrawn only when either changes.
+    @State private var blurred: UIImage?
+    @State private var showCamera = false
     @State private var item: PhotosPickerItem?
     @State private var pickLibrary = false
     @State private var picking = false
@@ -138,7 +165,7 @@ struct SpotFlow: View {
                     GeometryReader { geo in
                         let size = fit(image.size, in: geo.size)
                         ZStack(alignment: .topLeading) {
-                            Image(uiImage: PlateBlur.apply(boxes, to: image)).resizable().frame(width: size.width, height: size.height)
+                            Image(uiImage: blurred ?? image).resizable().frame(width: size.width, height: size.height)
                             ForEach(boxes) { b in
                                 Rectangle().strokeBorder(Color.sodium, lineWidth: Size.Marker.ring)
                                     .frame(width: b.rect.width * size.width, height: b.rect.height * size.height)
@@ -195,7 +222,7 @@ struct SpotFlow: View {
                             picked = PickedModel(make: make, model: model, id: id, year: year)
                         }
                     }
-                    .navigationTitle("What is it?")
+                    .navigationTitle(Text("What is it?", bundle: .module))
                 }
             }
             .fullScreenCover(isPresented: $showCamera) {
@@ -206,6 +233,10 @@ struct SpotFlow: View {
                 .ignoresSafeArea()
             }
         }
+        .onAppear {
+            if let photo { use(photo) } else { showCamera = true }
+        }
+        .onChange(of: boxes) { blurred = image.map { PlateBlur.apply(boxes, to: $0) } }
         .onChange(of: item) {
             guard let item else { return }
             Task {
@@ -227,6 +258,7 @@ struct SpotFlow: View {
         let upright = PlateBlur.upright(ui)
         image = upright
         boxes = []
+        blurred = nil
         picked = nil
         error = nil
         detecting = true
@@ -270,17 +302,10 @@ struct SpotFlow: View {
         }
     }
 
-    /// City only: the coarse location is reverse-geocoded and only the locality is kept.
+    /// City only: the last known location is reverse-geocoded and only the locality is kept.
     static func city() async -> String {
-        let manager = CLLocationManager()
-        guard let loc = manager.location else { return "" }
-        let geocoder = CLGeocoder()
-        return await withCheckedContinuation { c in
-            geocoder.reverseGeocodeLocation(loc) { @Sendable marks, _ in
-                _ = geocoder
-                c.resume(returning: marks?.first?.locality ?? "")
-            }
-        }
+        guard let loc = CLLocationManager().location else { return "" }
+        return (try? await CLGeocoder().reverseGeocodeLocation(loc))?.first?.locality ?? ""
     }
 }
 
