@@ -21,6 +21,9 @@ rm -rf "$PROFILES" && mkdir -p "$PROFILES" .build/results
 export SIMCTL_CHILD_DYLD_FRAMEWORK_PATH="$PRODUCTS:$PRODUCTS/PackageFrameworks:$PLATFORM/Library/Frameworks"
 export SIMCTL_CHILD_DYLD_LIBRARY_PATH="$PRODUCTS:$PLATFORM/usr/lib"
 export SIMCTL_CHILD_LLVM_PROFILE_FILE="$PROFILES/%p.profraw"
+# WAYPOINTS_TEST_* (e.g. WAYPOINTS_TEST_SUPABASE_URL, WAYPOINTS_TEST_SUPABASE_ANON_KEY,
+# WAYPOINTS_TEST_GATEWAY_URL) reach the tests; live-stack suites skip without them.
+while IFS='=' read -r k v; do export "SIMCTL_CHILD_$k=$v"; done < <(env | grep '^WAYPOINTS_TEST_' || true)
 
 failed=()
 for bundle in "$PRODUCTS"/*Tests.xctest; do
