@@ -1,11 +1,18 @@
 {
-  "feed": {},
-  "post": {},
-  "comments": {},
-  "showdown": {},
-  "rankings": {},
-  "market": {},
-  "listing": {},
-  "thread": {},
-  "car-of-week": {}
+  "feed": {"expect": ["Following", "For you", "Showdown", "Post", "Like", "Comments", "Share", "@"], "buttons": 5},
+  "feed-following": {"open": "feed/following", "expect": ["Following", "For you", "Nobody you follow has posted yet.", "See For you"]},
+  "post": {"expect": ["Like", "Comments", "Share", "@"], "buttons": 3},
+  "comments": {"expect": ["Comments", "Add a comment", "Send"]},
+  "compose": {"expect": ["Choose a video", "Choose photos", "Caption", "Tag a car", "Post", "Cancel"]},
+  "showdown": {"expect": ["Street", "Built", "Show", "Classic", "Rankings", "Skip", "est. ", " hp,", "build entries", "Pick"], "buttons": 6},
+  "rankings": {"expect": ["Rankings", "This week", "All time", "Street", "rating"]},
+  "market": {"expect": ["Search parts and cars", "Parts", "Cars", "Wanted", "Filter", "Yours", "List something", "Fits:"], "buttons": 6},
+  "market-cars": {"open": "market/cars", "expect": ["Cars", "Search parts and cars"], "absent": ["Fits:"]},
+  "market-wanted": {"open": "market/wanted", "expect": ["Wanted", "Nobody is looking for", "Search all cars"]},
+  "market-yours": {"open": "market/yours", "expect": ["Selling", "Saved"]},
+  "market-new": {"open": "market/new", "expect": ["What is it?", "Title", "Price", "Description", "Region", "List it", "Cancel"]},
+  "listing": {"expect": ["Meet in a public place. Waypoints doesn't handle payment.", "Share", "Budget", "Message", "Save"], "absent": ["Make an offer"]},
+  "thread": {"expect": ["Message", "Send", "Photo", "Mute", "This is the start of your conversation."]},
+  "car-of-week": {"expect": ["Car of the week", "2019 Ford Mustang GT", "Run it", "THIS WEEK"]},
+  "listing-part": {"open": "listing/part", "expect": ["Meet in a public place. Waypoints doesn't handle payment.", "Message seller", "Make an offer", "Save", "Share", "More options", "Fits:"]}
 }

@@ -29,6 +29,65 @@ extension ShowdownClass {
     var title: LocalizedStringKey {
         switch self { case .street: "Street"; case .built: "Built"; case .show: "Show"; case .classic: "Classic" }
     }
+
+    var name: String {
+        switch self {
+        case .street: String(localized: "Street", bundle: .module)
+        case .built: String(localized: "Built", bundle: .module)
+        case .show: String(localized: "Show", bundle: .module)
+        case .classic: String(localized: "Classic", bundle: .module)
+        }
+    }
+
+    /// The class after this one, wrapping (the empty state's "Next class").
+    var next: ShowdownClass {
+        let all = Self.allCases
+        return all[(all.firstIndex(of: self)! + 1) % all.count]
+    }
+}
+
+extension Set<ContentRef> {
+    /// SAFE-3: a contender whose car or owner the user reported.
+    func hides(_ c: ShowdownContender) -> Bool {
+        contains(ContentRef(kind: .car, id: c.car.id.description)) || contains(.user(c.owner.userID))
+    }
+}
+
+enum Showdown {
+    /// F4's winner line in `readoutM`: "▲ 3 in Street" when it climbed from a ranked place,
+    /// otherwise its rank. `before` and `after` are zero-based places; nil is unranked.
+    static func movement(before: Int?, after: Int?, in cls: ShowdownClass) -> String? {
+        guard let after else { return nil }
+        if let before, before > after {
+            return String(localized: "▲ \(before - after) in \(cls.name)", bundle: .module)
+        }
+        return String(localized: "#\(after + 1) in \(cls.name)", bundle: .module)
+    }
+
+    static let tries = 5
+
+    /// The car's hp range from its catalog variant (if any), overrides, and mods; nil when unknown.
+    static func estimatedHP(of car: Car, env: AppEnvironment) async -> ClosedRange<Double>? {
+        var variant: CatalogVariant?
+        if let id = car.catalogVariantID { variant = try? await env.catalog.variant(id) }
+        return VehicleSpec.from(variant: variant, car: car).map { estimate(base: $0, mods: car.mods.compactMap(ModCatalog.mod)).hp }
+    }
+
+    /// The next pair with no reported car or owner. A few tries, then the class reads as done.
+    static func nextPair(env: AppEnvironment, in cls: ShowdownClass) async throws -> ShowdownPair? {
+        let reported = (try? await env.safety.reportedTargets()) ?? []
+        for _ in 0..<tries {
+            guard let p = try await env.showdown.nextPair(in: cls) else { return nil }
+            if !reported.hides(p.left), !reported.hides(p.right) { return p }
+        }
+        return nil
+    }
+
+    /// F5 rows: each visible contender with its real place, so hiding a reported car does
+    /// not renumber the others.
+    static func ranked(_ list: [ShowdownContender], hiding reported: Set<ContentRef>) -> [(rank: Int, contender: ShowdownContender)] {
+        list.enumerated().filter { !reported.hides($0.element) }.map { (rank: $0.offset + 1, contender: $0.element) }
+    }
 }
 
 // MARK: F4
@@ -47,6 +106,8 @@ struct ShowdownView: View {
     @State private var set = 0
     @State private var showRankings = false
     @State private var entryCounts: [CarID: Int] = [:]
+    /// "est. hp" per contender, from its catalog variant and mods (F4).
+    @State private var estimates: [CarID: ClosedRange<Double>] = [:]
     @State private var toast: ToastMessage?
 
     var body: some View {
@@ -75,9 +136,8 @@ struct ShowdownView: View {
                 ErrorState(Text("Couldn't load the next pair.", bundle: .module)) { Task { await next() } }
             } else {
                 Spacer()
-                EmptyState("You've judged every pair in \(cls.rawValue.capitalized). Try another class.", actionTitle: "Next class") {
-                    let all = ShowdownClass.allCases
-                    cls = all[((all.firstIndex(of: cls) ?? 0) + 1) % all.count]
+                EmptyState("You've judged every pair in \(cls.name). Try another class.", actionTitle: "Next class") {
+                    cls = cls.next
                     Task { await next() }
                 }
                 Spacer()
@@ -98,7 +158,6 @@ struct ShowdownView: View {
         let isWinner = winner == c.car.id
         let hidden = winner != nil && !isWinner
         let paint = c.car.colorHex.flatMap { Color(paintHex: $0) } ?? .dust
-        let est = VehicleSpec.from(variant: nil, car: c.car).map { estimate(base: $0, mods: c.car.mods.compactMap(ModCatalog.mod)) }
         return ZStack(alignment: top ? .bottomLeading : .topLeading) {
             // Full-bleed at the half's own ratio; taps go to the half (pick), not to the photo viewer.
             MediaView(url: c.photos.first.map { env.media.publicURL(bucket: .cars, path: $0.path) },
@@ -111,7 +170,7 @@ struct ShowdownView: View {
                 Button { env.router.open(.car(c.car.id)) } label: { CarBadge(c.car.shortLabel, icon: c.owner.markerIcon, paint: paint) }
                 Text(verbatim: "@\(c.owner.handle)").typeStyle(.foot).foregroundStyle(Color.chalk)
                 HStack(spacing: Space.s16) {
-                    if let est { Readout(Format.range(est.hp), label: "est. hp", token: .readoutS) }
+                    if let hp = estimates[c.car.id] { Readout(Format.range(hp), label: "est. hp", token: .readoutS) }
                     Readout((entryCounts[c.car.id] ?? 0).formatted(.number), label: "build entries", token: .readoutS)
                 }
                 if isWinner, let movement { Text(verbatim: movement).typeStyle(.readoutM).foregroundStyle(Color.go) }
@@ -139,7 +198,10 @@ struct ShowdownView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(isWinner ? [.isButton, .isSelected] : .isButton)
         .accessibilityLabel(Text("Pick \(c.car.fullLabel)", bundle: .module))
-        .accessibilityValue(Text(verbatim: "@\(c.owner.handle)"))
+        // The half reads as one control, so its readouts go in the value.
+        .accessibilityValue(Text(verbatim: "@\(c.owner.handle), ")
+            + (estimates[c.car.id].map { Text("est. \(Format.range($0)) hp, ", bundle: .module) } ?? Text(verbatim: ""))
+            + Text("\(entryCounts[c.car.id] ?? 0) build entries", bundle: .module))
         .accessibilityHidden(hidden)
         .accessibilityAction { pick(c) }
         .accessibilityAction(named: Text("Open car", bundle: .module)) { env.router.open(.car(c.car.id)) }
@@ -160,22 +222,10 @@ struct ShowdownView: View {
                 toast = ToastMessage(Text("Couldn't save your pick. Try again.", bundle: .module))
             }
             let after = (try? await env.showdown.rankings(in: votedClass, period: .allTime, limit: 100))?.firstIndex { $0.car.id == c.car.id }
-            if let after, cls == votedClass {
-                // Unranked before isn't "moved up by 100": only show a delta when it was ranked.
-                let moved = before.map { $0 - after }
-                movement = moved != nil && moved! > 0
-                    ? String(localized: "▲ \(moved!) in \(votedClass.rawValue.capitalized)", bundle: .module)
-                    : String(localized: "#\(after + 1) in \(votedClass.rawValue.capitalized)", bundle: .module)
-            }
+            if cls == votedClass { movement = Showdown.movement(before: before, after: after, in: votedClass) }
             try? await Task.sleep(for: .seconds(Timing.winHold))
             if winner == c.car.id { await next() }
         }
-    }
-
-    /// SAFE-3: a contender whose car or owner the user reported.
-    private func hidden(_ c: ShowdownContender, in reported: Set<ContentRef>) -> Bool {
-        reported.contains(ContentRef(kind: .car, id: c.car.id.description))
-            || reported.contains(ContentRef(kind: .user, id: c.owner.userID.description))
     }
 
     private func next() async {
@@ -183,14 +233,8 @@ struct ShowdownView: View {
         loading = true
         winner = nil
         movement = nil
-        let reported = (try? await env.safety.reportedTargets()) ?? []
         do {
-            var found: ShowdownPair?
-            // Skip pairs with a reported car or owner; a few tries, then the class reads as done.
-            for _ in 0..<5 {
-                guard let p = try await env.showdown.nextPair(in: asked) else { break }
-                if !hidden(p.left, in: reported), !hidden(p.right, in: reported) { found = p; break }
-            }
+            let found = try await Showdown.nextPair(env: env, in: asked)
             guard asked == cls else { return }
             pair = found
             failed = false
@@ -202,81 +246,8 @@ struct ShowdownView: View {
         loading = false
         for c in [pair?.left, pair?.right].compactMap({ $0 }) where entryCounts[c.car.id] == nil {
             entryCounts[c.car.id] = (try? await env.garage.buildEntries(of: c.car.id))?.count
+            estimates[c.car.id] = await Showdown.estimatedHP(of: c.car, env: env)
         }
     }
 }
 
-// MARK: F5
-
-struct RankingsView: View {
-    let env: AppEnvironment
-    @State var cls: ShowdownClass
-    @State private var period: RankingPeriod = .week
-    @State private var list: [ShowdownContender] = []
-    @State private var me: UserID?
-    @State private var loading = true
-    @State private var failed = false
-    @State private var reload = 0
-
-    var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                SegmentedSwitch(selection: $period, options: [(.week, "This week"), (.allTime, "All time")]).padding(.horizontal, Space.margin)
-                HStack(spacing: Space.s8) {
-                    ForEach(ShowdownClass.allCases, id: \.self) { c in Chip(c.title, isSelected: cls == c) { cls = c } }
-                }
-                .padding(Space.margin)
-                let mine = list.enumerated().filter { $0.element.owner.userID == me }
-                if !mine.isEmpty {
-                    SectionLabel("YOURS")
-                    ForEach(mine, id: \.element.car.id) { i, c in row(i, c) }
-                    SectionLabel("ALL")
-                }
-                ForEach(Array(list.enumerated()), id: \.element.car.id) { i, c in row(i, c) }
-                if list.isEmpty {
-                    if loading {
-                        SkeletonRow()
-                    } else if failed {
-                        ErrorState(Text("Couldn't load the rankings. Check your connection and try again.", bundle: .module)) { reload += 1 }
-                            .padding(.horizontal, Space.margin)
-                    } else {
-                        Text("No cars are ranked here yet.", bundle: .module)
-                            .typeStyle(.body).foregroundStyle(Color.dust).padding(.horizontal, Space.margin)
-                    }
-                }
-            }
-        }
-        .background(Color.asphalt.ignoresSafeArea())
-        .navigationTitle("Rankings")
-        .task(id: "\(cls)\(period)\(reload)") {
-            loading = true
-            me = await env.auth.currentSession()?.userID
-            let found = try? await env.showdown.rankings(in: cls, period: period, limit: 50)
-            guard !Task.isCancelled else { return }
-            // SAFE-3: cars and owners the user reported stay hidden for them.
-            let hidden = (try? await env.safety.reportedTargets()) ?? []
-            list = (found ?? []).filter {
-                !hidden.contains(ContentRef(kind: .car, id: $0.car.id.description))
-                    && !hidden.contains(ContentRef(kind: .user, id: $0.owner.userID.description))
-            }
-            failed = found == nil
-            loading = false
-        }
-    }
-
-    private func row(_ i: Int, _ c: ShowdownContender) -> some View {
-        Button { env.router.open(.car(c.car.id)) } label: {
-            Row(Text(verbatim: c.car.shortLabel), subtitle: Text(verbatim: "@\(c.owner.handle)"), leading: {
-                HStack(spacing: Space.s8) {
-                    Text(verbatim: "\(i + 1)").typeStyle(.readoutM).foregroundStyle(Color.chalk).frame(minWidth: Space.s24)
-                    MediaView(url: c.photos.first.map { env.media.publicURL(bucket: .cars, path: $0.path) }, aspectRatio: 1,
-                              cornerRadius: Radius.r6, label: Text(verbatim: c.car.shortLabel))
-                        .frame(width: Size.hitTarget, height: Size.hitTarget)
-                        .allowsHitTesting(false)
-                }
-            }, trailing: { Text(readout: c.entry.rating.formatted(.number), token: .readoutS)
-                .accessibilityLabel(Text("\(c.entry.rating.formatted(.number)) rating", bundle: .module)) })
-        }
-        .buttonStyle(RowButtonStyle())
-    }
-}
