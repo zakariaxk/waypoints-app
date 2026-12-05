@@ -30,7 +30,7 @@ public final class ShellModel {
     }
 
     /// Opens a link: `waypoints://debug/<screen>` in debug builds (PRD 7.1), otherwise a deep
-    /// link through `DeepLink`.
+    /// link through `Route(url:host:)`.
     public func open(url: URL) {
         #if DEBUG
         if DebugLinks.handles(url) {

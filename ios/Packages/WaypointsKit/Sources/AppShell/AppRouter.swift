@@ -75,8 +75,10 @@ public final class AppRouter: Router {
         }
     }
 
+    /// `waypoints://<path>` and `https://<LINK_HOST>/<path>` (section 10.10, X3); parsing is
+    /// `Route(url:host:)` in Core, so share links and Activity links parse the same.
     public func open(url: URL) {
-        if let route = DeepLink.route(from: url) { open(route) }
+        if let route = Route(url: url, host: Route.linkHost) { open(route) }
     }
 
     /// Tapping the current tab pops to its root; tapping it at the root calls the feature's

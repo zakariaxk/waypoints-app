@@ -43,5 +43,8 @@ public enum AppShell {
         for module in modules where module.isAvailable {
             module.register(in: registry, env: env)
         }
+        #if DEBUG
+        DesignScreens.register(in: registry, env: env)
+        #endif
     }
 }

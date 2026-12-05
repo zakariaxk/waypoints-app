@@ -70,18 +70,32 @@ public extension Text {
     /// reads "12. 5"; a kern on just those glyphs pulls the next character in. Digits keep
     /// their tabular advance.
     init(readout value: String, token: TypeToken) {
+        let text = Self.readoutRuns(value).reduce(Text(verbatim: "")) { text, run in
+            run.tight ? text + Text(verbatim: run.text).kerning(-token.size * Self.readoutPunctuationKern)
+                      : text + Text(verbatim: run.text)
+        }
+        self = text.font(token.font)
+    }
+
+    /// The share of a cell pulled back after a tight glyph.
+    static let readoutPunctuationKern: CGFloat = 0.32
+
+    /// `value` split into runs; each `.` `,` `:` `·` is its own tight run.
+    static func readoutRuns(_ value: String) -> [(text: String, tight: Bool)] {
         let tight: Set<Character> = [".", ",", ":", "·"]
-        var text = Text(verbatim: "")
+        var runs: [(text: String, tight: Bool)] = []
         var run = ""
         for ch in value {
             if tight.contains(ch) {
-                text = text + Text(verbatim: run) + Text(verbatim: String(ch)).kerning(-token.size * 0.32)
+                if !run.isEmpty { runs.append((run, false)) }
+                runs.append((String(ch), true))
                 run = ""
             } else {
                 run.append(ch)
             }
         }
-        self = (text + Text(verbatim: run)).font(token.font)
+        if !run.isEmpty { runs.append((run, false)) }
+        return runs
     }
 }
 

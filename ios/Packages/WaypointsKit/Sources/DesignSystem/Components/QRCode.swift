@@ -16,7 +16,7 @@ public struct QRCodeView: View {
     }
 
     /// Modules become opaque and the field transparent, so the code can be tinted by a token.
-    static func render(_ payload: String) -> CGImage? {
+    nonisolated static func render(_ payload: String) -> CGImage? {
         let qr = CIFilter.qrCodeGenerator()
         qr.message = Data(payload.utf8)
         qr.correctionLevel = "M"

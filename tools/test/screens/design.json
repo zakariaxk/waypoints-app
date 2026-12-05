@@ -1,0 +1,13 @@
+{
+  "gallery": {"expect": ["COLOR", "CONTRAST", "BUTTONS", "Start meet", "MARKERS ON A DARK MAP"], "absent": ["FAIL"]},
+  "gallery-icons": {"expect": ["You", "Devon", "12 drivers", "Speed bump"]},
+  "gallery-silhouettes": {"open": "gallery/silhouettes",
+    "expect": ["FREE · 40 PT", "EARNED · 44 PT", "coupe", "cruiser_bike", "safety_car", "flatbed", "A driver nearby"], "min": 60},
+  "gallery-glyphs": {"open": "gallery/glyphs",
+    "expect": ["Hazard", "Speed bump", "Police", "Red light camera", "E85 fuel", "A driver needs a hand",
+               "Track day, 8:00", "happening now", "chevrons", "comet"]},
+  "gallery-markers": {"open": "gallery/markers",
+    "expect": ["You", "Devon, moving", "Approximate location", "A driver nearby", "12 drivers", "Rosa",
+               "Theo, last seen 7 minutes ago", "2019 Mustang GT"]},
+  "gallery-media": {"open": "gallery/media", "expect": ["Seed photos", "CARS", "/1.jpg"], "buttons": 8}
+}

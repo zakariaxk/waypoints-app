@@ -84,80 +84,192 @@ public struct Gallery: View {
             .padding(.bottom, Space.s48)
         }
         .background(Color.asphalt.ignoresSafeArea())
-        .navigationTitle("Design gallery")
+        .navigationTitle(Text(verbatim: "Design gallery"))
     }
 }
 
 private extension Array {
-    /// Splits into rows of `n`, for the icon gallery's fixed grid.
+    /// Splits into rows of `n`, for the icon galleries' fixed grids.
     func chunks(of n: Int) -> [ArraySlice<Element>] {
         stride(from: 0, to: count, by: n).map { self[$0..<Swift.min($0 + n, count)] }
     }
 }
 
-enum MapGlyphs {
-    /// The 16 silhouettes free from the start — keep in sync with `MapGlyph.freeVehicles` in
-    /// Core (DesignSystem cannot import Core).
-    static let free = ["coupe", "sedan", "hatch", "wagon", "roadster", "muscle", "pony", "supercar",
-                       "kei", "pickup", "suv", "van", "classic", "hot_rod", "sport_bike", "cruiser_bike"]
-}
+/// The night map behind markers in the galleries: Apple's dark map ground, so marker contrast is
+/// judged where markers live.
+private let mapNight = Color(rgb: 0x1B1D21)
+/// Sample paints from the preview seed, so silhouettes are judged in real car colours.
+private let samplePaints: [UInt32] = [0xB11226, 0x2B4C7E, 0xD8D8D4, 0x1F4E3D, 0xF2C230, 0x141414]
 
-/// The "markers on a dark map" block: all 16 free silhouettes at the three marker sizes
-/// (ICN-1 is judged from this), the anatomy row, and the report and meet marks. Shown inside
-/// `Gallery` and on its own at `waypoints://debug/gallery-icons`.
+/// The "markers on a dark map" block inside `Gallery`: the free silhouettes at marker size, the
+/// anatomy row, and the report and meet marks. Each part also has its own screen.
 public struct MapIconGallery: View {
     public init() {}
 
     public var body: some View {
-        // `containerRelativeFrame` pins to the presenting container: a debug sheet lays its
-        // content out at ideal width (~450 pt here), so unbounded rows crop off-screen.
         VStack(alignment: .leading, spacing: 0) {
-            ForEach([Size.Marker.stranger, Size.Marker.friend, Size.Marker.you], id: \.self) { size in
-                // Fixed rows, not LazyVGrid: a grid in a debug sheet sizes past the proposed
-                // width and centers the overflow off-screen.
-                ForEach(MapGlyphs.free.chunks(of: 5), id: \.self) { row in
-                    HStack(spacing: Space.s8) {
-                        ForEach(row, id: \.self) { cell($0, size: size) }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.bottom, Space.s8)
-                }
-                .padding(.horizontal, Space.margin).padding(.vertical, Space.s8)
-                .background(Color(rgb: 0x1B1D21))
-            }
-            HStack(spacing: Space.s16) {
-                VehicleMarker(icon: "pony", paint: Color(rgb: 0x2B4C7E), role: .you, heading: 40)
-                VehicleMarker(icon: "suv", paint: Color(rgb: 0xB11226), role: .friend(name: "Devon"), moving: true)
-                VehicleMarker(icon: "hatch", paint: Color(rgb: 0xE5E5E5), role: .approximate)
-                VehicleMarker(icon: "coupe", paint: .dust, role: .stranger)
-                ClusterMarker(count: 12)
-            }
-            .padding(Space.margin)
-            HStack(spacing: Space.s8) {
-                ForEach(["speed_bump", "steep_entrance", "pothole", "rough_road", "police", "hazard", "closure", "fuel_e85"], id: \.self) {
-                    // ReportBadge carries a 44 pt hit-target frame; at badge size the row's
-                    // ideal width exceeds the screen and a debug sheet crops both edges.
-                    ReportBadge(kind: $0).frame(width: 32, height: 44)
-                }
-            }
-            .padding(.horizontal, Space.margin)
-            HStack(spacing: Space.s12) {
-                ForEach(["meet", "cruise", "hangout", "track_day", "show"], id: \.self) { MeetPin(kind: $0, time: "8:00") }
-            }
-            .padding(Space.margin)
+            SilhouetteGrid(names: MapIconSet.freeVehicles, size: Size.Marker.friend)
+            MarkerAnatomy()
+            BadgeRows()
         }
     }
+}
 
-    private func cell(_ name: String, size: CGFloat) -> some View {
-        VStack(spacing: Space.s2) {
-            SilhouetteIcon(name, paint: Color(rgb: 0xB11226)).frame(width: size * 0.82, height: size * 0.82)
-            Text(verbatim: name).typeStyle(.readoutS).foregroundStyle(Color.dust)
-                .lineLimit(1).minimumScaleFactor(0.5)
+/// All 36 silhouettes at the three marker sizes (28, 40, 44 pt) over the night map, in seed
+/// paints, then large. ICN-1 and ICN-2 are judged from this (`waypoints://debug/gallery/silhouettes`).
+public struct SilhouetteGallery: View {
+    public init() {}
+
+    public var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                SectionLabel(verbatim: "FREE · 28 PT STRANGER")
+                SilhouetteGrid(names: MapIconSet.freeVehicles, size: Size.Marker.stranger, paint: .dust)
+                SectionLabel(verbatim: "FREE · 40 PT")
+                SilhouetteGrid(names: MapIconSet.freeVehicles, size: Size.Marker.friend)
+                SectionLabel(verbatim: "EARNED · 44 PT")
+                SilhouetteGrid(names: MapIconSet.earnedVehicles, size: Size.Marker.you)
+            }
+            .padding(.bottom, Space.s48)
         }
-        // Fixed width keeps the whole view's ideal under the narrowest phone; a debug
-        // sheet lays its content out at ideal width, so anything wider crops.
-        .frame(width: 60, alignment: .center)
-        .frame(minHeight: size)
+        .background(Color.asphalt.ignoresSafeArea())
+        .navigationTitle(Text(verbatim: "Silhouettes"))
+    }
+}
+
+/// Report badges, meet pins (upcoming and live), and the trails (`waypoints://debug/gallery/glyphs`).
+public struct GlyphGallery: View {
+    public init() {}
+
+    public var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                SectionLabel(verbatim: "REPORTS")
+                BadgeRows()
+                SectionLabel(verbatim: "TRAILS")
+                let trails = MapIconSet.trails.filter { $0 != "none" }
+                ForEach(trails.chunks(of: 4), id: \.self) { row in
+                    HStack(spacing: Space.s8) {
+                        ForEach(row, id: \.self) { name in
+                            VStack(spacing: Space.s4) {
+                                VehicleMarker(icon: "coupe", paint: Color(rgb: 0x2B4C7E), role: .friend(name: ""),
+                                              moving: true, trail: name)
+                                    .frame(height: Size.Marker.friend * 2)
+                                Text(verbatim: name).typeStyle(.readoutS).foregroundStyle(Color.dust)
+                            }
+                            .frame(width: 80)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, Space.margin).padding(.vertical, Space.s8)
+                    .background(mapNight)
+                }
+            }
+            .padding(.bottom, Space.s48)
+        }
+        .background(Color.asphalt.ignoresSafeArea())
+        .navigationTitle(Text(verbatim: "Glyphs"))
+    }
+}
+
+/// Every `VehicleMarker` state of plan 9.8 over the night map (`waypoints://debug/gallery/markers`).
+public struct MarkerGallery: View {
+    public init() {}
+
+    public var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                SectionLabel(verbatim: "STATES")
+                MarkerAnatomy()
+                SectionLabel(verbatim: "STALE AND SELECTED")
+                HStack(spacing: Space.s24) {
+                    VehicleMarker(icon: "hatch", paint: Color(rgb: 0xF2C230), role: .friend(name: "Rosa"), staleness: 90)
+                    VehicleMarker(icon: "wagon", paint: Color(rgb: 0x1F4E3D), role: .friend(name: "Theo"), staleness: 420)
+                    VehicleMarker(icon: "supercar", paint: Color(rgb: 0xB11226), role: .friend(name: "Jae"), heading: 300,
+                                  selected: true)
+                    Spacer(minLength: 0)
+                }
+                .padding(Space.margin)
+                .background(mapNight)
+                SectionLabel(verbatim: "INLINE")
+                CarBadge("2019 Mustang GT", icon: "pony", paint: Color(rgb: 0x2B4C7E)).padding(.horizontal, Space.margin)
+            }
+            .padding(.bottom, Space.s48)
+        }
+        .background(Color.asphalt.ignoresSafeArea())
+        .navigationTitle(Text(verbatim: "Markers"))
+    }
+}
+
+private struct SilhouetteGrid: View {
+    let names: [String]
+    let size: CGFloat
+    var paint: Color? = nil
+
+    var body: some View {
+        // Fixed rows, not LazyVGrid: a debug sheet lays content out at ideal width, and a grid
+        // sizes past the proposed width and centres the overflow off-screen.
+        VStack(alignment: .leading, spacing: Space.s8) {
+            ForEach(Array(names.enumerated()).chunks(of: 5), id: \.first?.offset) { row in
+                HStack(spacing: Space.s8) {
+                    ForEach(row, id: \.offset) { index, name in
+                        VStack(spacing: Space.s2) {
+                            VehicleMarker(icon: name, paint: paint ?? Color(rgb: samplePaints[index % samplePaints.count]),
+                                          role: paint == nil ? .friend(name: "") : .stranger)
+                            Text(verbatim: name).typeStyle(.readoutS).foregroundStyle(Color.dust)
+                                .lineLimit(1).minimumScaleFactor(0.5)
+                        }
+                        .frame(width: 60)
+                        .frame(minHeight: size)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        .padding(.horizontal, Space.margin).padding(.vertical, Space.s12)
+        .background(mapNight)
+    }
+}
+
+private struct MarkerAnatomy: View {
+    var body: some View {
+        HStack(spacing: Space.s12) {
+            VehicleMarker(icon: "pony", paint: Color(rgb: 0x2B4C7E), role: .you, heading: 40)
+            VehicleMarker(icon: "suv", paint: Color(rgb: 0xB11226), role: .friend(name: "Devon"), heading: 10,
+                          moving: true, trail: "chevrons")
+            VehicleMarker(icon: "hatch", paint: Color(rgb: 0xD8D8D4), role: .approximate)
+            VehicleMarker(icon: "coupe", paint: .dust, role: .stranger)
+            ClusterMarker(count: 12)
+            Spacer(minLength: 0)
+        }
+        .padding(Space.margin)
+        .background(mapNight)
+    }
+}
+
+private struct BadgeRows: View {
+    static let reports = ["hazard", "closure", "pothole", "speed_bump", "steep_entrance", "rough_road",
+                          "police", "speed_camera", "red_light_camera", "fuel_e85", "help"]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.s12) {
+            ForEach(Self.reports.chunks(of: 6), id: \.self) { row in
+                HStack(spacing: Space.s8) {
+                    ForEach(row, id: \.self) { ReportBadge(kind: $0) }
+                    Spacer(minLength: 0)
+                }
+            }
+            HStack(spacing: Space.s8) {
+                ForEach(["meet", "cruise", "hangout", "track_day", "show"], id: \.self) { MeetPin(kind: $0, time: "8:00") }
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: Space.s8) {
+                MeetPin(kind: "meet", time: "Now", live: true)
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(Space.margin)
+        .background(mapNight)
     }
 }
 

@@ -62,8 +62,15 @@ public struct VehicleMarker: View {
                 if case .you = role {
                     Circle().stroke(Color.sodium, lineWidth: Size.Marker.ring).frame(width: size, height: size)
                 }
-                silhouette
-                    .rotationEffect(.degrees(rotates ? (heading ?? 0) : 0))
+                ZStack {
+                    if let trail, trail != "none", moving, rotates {
+                        TrailMark(trail)
+                            .frame(width: size * 0.6, height: size * 0.6)
+                            .offset(y: size * 0.68)
+                    }
+                    silhouette
+                }
+                .rotationEffect(.degrees(rotates ? (heading ?? 0) : 0))
             }
             .frame(width: max(size, Size.hitTarget), height: max(size, Size.hitTarget))
             if case let .friend(name) = role, !name.isEmpty {
@@ -152,12 +159,29 @@ public struct ReportBadge: View {
         }
     }
 
+    /// The spoken name of a report kind (plan 9.12).
+    nonisolated static func name(_ kind: String) -> String {
+        switch kind {
+        case "help": String(localized: "A driver needs a hand", bundle: .module)
+        case "closure": String(localized: "Closure", bundle: .module)
+        case "pothole": String(localized: "Pothole", bundle: .module)
+        case "speed_bump": String(localized: "Speed bump", bundle: .module)
+        case "steep_entrance": String(localized: "Steep entrance", bundle: .module)
+        case "rough_road": String(localized: "Rough road", bundle: .module)
+        case "police": String(localized: "Police", bundle: .module)
+        case "speed_camera": String(localized: "Speed camera", bundle: .module)
+        case "red_light_camera": String(localized: "Red light camera", bundle: .module)
+        case "fuel_e85": String(localized: "E85 fuel", bundle: .module)
+        default: String(localized: "Hazard", bundle: .module)
+        }
+    }
+
     public var body: some View {
         let s = Size.Marker.reportBadge
         ZStack {
             switch kind {
             case "hazard", "closure", "pothole":
-                RoundedRectangle(cornerRadius: Radius.r6).fill(Color.brake).frame(width: s * 0.74, height: s * 0.74)
+                RoundedRectangle(cornerRadius: Radius.r6).fill(Color.brake).frame(width: s * 0.8, height: s * 0.8)
                     .rotationEffect(.degrees(45))
             case "police", "speed_camera", "red_light_camera":
                 RoundedRectangle(cornerRadius: Radius.r6).fill(Color.xenon).frame(width: s, height: s)
@@ -179,13 +203,14 @@ public struct ReportBadge: View {
                 Circle().fill(Color.tarmac).frame(width: s, height: s)
                     .overlay(Circle().strokeBorder(Color.sodium, lineWidth: Size.Marker.ring))
             }
+            // The art fills about two thirds of its 24 pt grid, so it sits inside every badge shape.
             ReportGlyph(kind: kind, paint: ink)
-                .frame(width: Size.Marker.reportGlyph * 0.66, height: Size.Marker.reportGlyph * 0.66)
+                .frame(width: Size.Marker.reportGlyph, height: Size.Marker.reportGlyph)
         }
         .frame(width: Size.hitTarget, height: Size.hitTarget)
         .mapShadow()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(kind == "help" ? Text("A driver needs a hand", bundle: .module) : Text(verbatim: MapIconSet.title(kind)))
+        .accessibilityLabel(Text(verbatim: Self.name(kind)))
     }
 }
 

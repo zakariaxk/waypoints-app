@@ -3,15 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0D0D0E">
+<meta name="theme-color" content="#161617">
+<link rel="icon" href="/mark.svg" type="image/svg+xml">
 <title>Waypoints link</title>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header><a href="/">Waypoints</a></header>
-<main>
+<header><div class="wrap"><a href="/"><img src="/mark.svg" alt="">Waypoints</a></div></header>
+<main class="wrap">
   <!-- Every shared link (/profile/<id>, /car/<id>, /meet/<id>, /team/<id>, /listing/<id>,
-       /post/<id>, /invite/team/<code>, /invite/convoy/<code>) lands here when the app is not
+       /post/<id>, /loop/<id>, /help/<id>, /thread/<id>, /channel/<id>, /invite/team/<code>,
+       /invite/convoy/<code>; the paths of Route.linkPath in Core) lands here when the app is not
        installed. GitHub Pages serves this file for any path it has no file for. -->
   <h1 id="title">This page doesn't exist.</h1>
   <p id="what" class="secondary">Check the link and try again.</p>
@@ -22,7 +24,7 @@
   </div>
   <p><a href="/">What Waypoints is</a></p>
 </main>
-<footer><a href="/terms">Terms</a><a href="/privacy">Privacy Policy</a><a href="mailto:support@waypoints.app">Contact</a></footer>
+<footer><div class="wrap"><a href="/terms">Terms</a><a href="/privacy">Privacy Policy</a><a href="mailto:support@waypoints.app">Contact</a></div></footer>
 <script>
 (function () {
   var parts = location.pathname.split("/").filter(function (p) { return p.length > 0; });
@@ -32,7 +34,11 @@
     meet: ["A meet on Waypoints", "Someone shared a meet with you: where, when, and who's going."],
     team: ["A team on Waypoints", "Someone shared a team with you."],
     listing: ["A listing on Waypoints", "Someone shared a part or car for sale in the Waypoints market."],
-    post: ["A post on Waypoints", "Someone shared a post with you."]
+    post: ["A post on Waypoints", "Someone shared a post with you."],
+    loop: ["A loop on Waypoints", "Someone shared a loop of roads with you, to drive in order."],
+    help: ["A driver needs a hand", "A driver near you asked for help on Waypoints."],
+    thread: ["A conversation on Waypoints", "This opens a direct conversation in Waypoints."],
+    channel: ["A team channel on Waypoints", "This opens a team channel in Waypoints."]
   };
   var invites = {
     team: ["You're invited to a team", "Join the team in Waypoints to see its members on the map and talk in its channels."],

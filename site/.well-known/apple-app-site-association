@@ -10,6 +10,10 @@
           { "/": "/team/*", "comment": "A team" },
           { "/": "/listing/*", "comment": "A market listing" },
           { "/": "/post/*", "comment": "A post" },
+          { "/": "/loop/*", "comment": "A loop of roads" },
+          { "/": "/help/*", "comment": "A help request" },
+          { "/": "/thread/*", "comment": "A direct conversation" },
+          { "/": "/channel/*", "comment": "A team channel" },
           { "/": "/invite/team/*", "comment": "A team invite" },
           { "/": "/invite/convoy/*", "comment": "A convoy invite" }
         ]

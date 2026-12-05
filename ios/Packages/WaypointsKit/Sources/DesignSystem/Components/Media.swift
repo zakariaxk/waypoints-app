@@ -27,8 +27,12 @@ public struct Avatar: View {
         self.size = size
     }
 
-    private var initials: String {
-        name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
+    /// Up to two initials from the first letters of the first two words; "@maya.gt" → "M",
+    /// "Maya Okafor" → "MO". Punctuation and symbols are skipped.
+    nonisolated static func initials(_ name: String) -> String {
+        name.split(whereSeparator: \.isWhitespace)
+            .compactMap { $0.first { $0.isLetter || $0.isNumber } }
+            .prefix(2).map(String.init).joined().uppercased()
     }
 
     public var body: some View {
@@ -37,7 +41,7 @@ public struct Avatar: View {
         } placeholder: {
             ZStack {
                 Color.curb
-                Text(verbatim: initials)
+                Text(verbatim: Self.initials(name))
                     .font(size.initialsToken.font.weight(.semibold))
                     .foregroundStyle(Color.chalk)
                     .minimumScaleFactor(0.5)

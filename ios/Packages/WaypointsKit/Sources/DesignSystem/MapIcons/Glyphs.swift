@@ -61,15 +61,25 @@ enum GlyphArt {
             p.addCurve(to: pt(20, 12), control1: pt(16.3, 7.5), control2: pt(18.4, 7.5))
             d.stroke.addPath(p)
         case "police":
-            var p = Path()
+            // A badge shield with a star punched through.
+            d.evenOdd = true
+            var shield = Path()
+            shield.move(to: pt(12, 3.5))
+            shield.addCurve(to: pt(19.5, 6.5), control1: pt(14.5, 5.3), control2: pt(17, 6.2))
+            shield.addCurve(to: pt(12, 20.5), control1: pt(19.5, 13.5), control2: pt(16.5, 18.2))
+            shield.addCurve(to: pt(4.5, 6.5), control1: pt(7.5, 18.2), control2: pt(4.5, 13.5))
+            shield.addCurve(to: pt(12, 3.5), control1: pt(7, 6.2), control2: pt(9.5, 5.3))
+            shield.closeSubpath()
+            d.fill.addPath(shield)
+            var star = Path()
             for i in 0..<10 {
                 let a = -CGFloat.pi / 2 + CGFloat(i) * .pi / 5
-                let radius: CGFloat = i.isMultiple(of: 2) ? 7.3 * u : 3.1 * u
-                let point = CGPoint(x: pt(12, 12).x + cos(a) * radius, y: pt(12, 12).y + sin(a) * radius)
-                if i == 0 { p.move(to: point) } else { p.addLine(to: point) }
+                let radius: CGFloat = i.isMultiple(of: 2) ? 4.4 * u : 1.9 * u
+                let point = CGPoint(x: pt(12, 11.3).x + cos(a) * radius, y: pt(12, 11.3).y + sin(a) * radius)
+                if i == 0 { star.move(to: point) } else { star.addLine(to: point) }
             }
-            p.closeSubpath()
-            d.fill.addPath(p)
+            star.closeSubpath()
+            d.fill.addPath(star)
         case "speed_camera", "red_light_camera":
             d.evenOdd = true
             d.fill.addRoundedRect(in: rect(5, 8.5, 14, 9), cornerSize: CGSize(width: 1.6 * u, height: 1.6 * u))
@@ -81,12 +91,12 @@ enum GlyphArt {
             d.fill.addRect(rect(7.5, 7.5, 4.5, 4))
             d.fill.addPath(bar(6 * u, 2 * u, at: pt(15.8, 9), angle: -.pi / 5))
         case "help":
-            // A raised hand: palm, three fingers, thumb.
-            d.fill.addRoundedRect(in: rect(8, 10.5, 8, 9), cornerSize: CGSize(width: 2.5 * u, height: 2.5 * u))
-            for fx in [9.3, 11.9, 14.5] as [CGFloat] {
-                d.fill.addRoundedRect(in: rect(fx - 1.1, 4.3, 2.2, 6.5), cornerSize: CGSize(width: 1.1 * u, height: 1.1 * u))
+            // A raised open hand: four fingers, the thumb out to the side, the palm.
+            d.fill.addRoundedRect(in: rect(7.6, 10.6, 9.4, 9.4), cornerSize: CGSize(width: 3.2 * u, height: 3.2 * u))
+            for (fx, top) in [(8.7, 6.2), (11.1, 4.2), (13.5, 4.6), (15.9, 6.8)] as [(CGFloat, CGFloat)] {
+                d.fill.addRoundedRect(in: rect(fx - 1.05, top, 2.1, 9), cornerSize: CGSize(width: 1.05 * u, height: 1.05 * u))
             }
-            d.fill.addPath(bar(5.5 * u, 2.2 * u, at: pt(7.3, 14.8), angle: -.pi / 4))
+            d.fill.addPath(bar(6.4 * u, 2.2 * u, at: pt(6.6, 13.4), angle: -.pi / 3.2))
         default:
             // "hazard" and anything unknown: the exclamation.
             d.fill.addRoundedRect(in: rect(10.4, 4, 3.2, 9.5), cornerSize: CGSize(width: 1.6 * u, height: 1.6 * u))
@@ -135,28 +145,109 @@ enum GlyphArt {
             d.stroke.addPath(p)
             d.line = 2.8 * u
         case "show":
-            // A rosette: eight petals, center, two ribbons.
-            for i in 0..<8 {
-                let a = CGFloat(i) * .pi / 4
-                d.fill.addPath(bar(3.8 * u, 2.1 * u,
-                                   at: CGPoint(x: pt(12, 0).x + cos(a) * 4.3 * u, y: pt(0, 10.5).y + sin(a) * 4.3 * u),
-                                   angle: a))
+            // A rosette: a scalloped disc with a punched centre, two ribbons below.
+            var disc = Path(ellipseIn: rect(6.4, 3.4, 11.2, 11.2))
+            for i in 0..<10 {
+                let a = CGFloat(i) * .pi / 5
+                let c = CGPoint(x: pt(12, 9).x + cos(a) * 5.4 * u, y: pt(12, 9).y + sin(a) * 5.4 * u)
+                disc = disc.union(Path(ellipseIn: CGRect(x: c.x - 1.6 * u, y: c.y - 1.6 * u, width: 3.2 * u, height: 3.2 * u)))
             }
-            d.fill.addEllipse(in: rect(9.6, 8.1, 4.8, 4.8))
-            d.fill.addPath(bar(2.2 * u, 6.5 * u, at: pt(10, 17.2), angle: .pi / 12))
-            d.fill.addPath(bar(2.2 * u, 6.5 * u, at: pt(14, 17.2), angle: -.pi / 12))
+            var ribbons = Path()
+            ribbons.move(to: pt(8.6, 13)); ribbons.addLine(to: pt(6.8, 21)); ribbons.addLine(to: pt(9, 19.8))
+            ribbons.addLine(to: pt(10.4, 21.6)); ribbons.addLine(to: pt(11.4, 14)); ribbons.closeSubpath()
+            ribbons.move(to: pt(15.4, 13)); ribbons.addLine(to: pt(17.2, 21)); ribbons.addLine(to: pt(15, 19.8))
+            ribbons.addLine(to: pt(13.6, 21.6)); ribbons.addLine(to: pt(12.6, 14)); ribbons.closeSubpath()
+            d.fill = disc.union(ribbons).subtracting(Path(ellipseIn: rect(9.6, 6.6, 4.8, 4.8)))
         default:
             // "meet": three coupe silhouettes nose-in.
             for k in 0..<3 {
                 let phi = -CGFloat.pi / 2 + CGFloat(k) * 2 * .pi / 3
-                let pos = CGPoint(x: pt(12, 0).x + cos(phi) * 5.4 * u, y: pt(0, 12).y + sin(phi) * 5.4 * u)
-                let car = VehicleSilhouette("coupe")
-                    .path(in: CGRect(x: pos.x - 4.3 * u, y: pos.y - 4.3 * u, width: 8.6 * u, height: 8.6 * u))
+                let pos = CGPoint(x: pt(12, 0).x + cos(phi) * 6.6 * u, y: pt(0, 12.4).y + sin(phi) * 6.6 * u)
+                let car = VehicleSilhouette("hatch")
+                    .path(in: CGRect(x: pos.x - 5.2 * u, y: pos.y - 5.2 * u, width: 10.4 * u, height: 10.4 * u))
                 d.fill.addPath(car.applying(CGAffineTransform(translationX: pos.x, y: pos.y)
                     .rotated(by: phi - .pi / 2).translatedBy(x: -pos.x, y: -pos.y)))
             }
         }
         return d
+    }
+}
+
+extension GlyphArt {
+    /// A trail (plan 9.8): a short mark behind a moving marker, travel upward, the car's tail at
+    /// the top edge of `r`. Single colour, no particles.
+    static func trail(_ kind: String, in r: CGRect) -> GlyphDrawing {
+        let u = min(r.width, r.height) / 24
+        func pt(_ gx: CGFloat, _ gy: CGFloat) -> CGPoint { CGPoint(x: r.minX + gx * u, y: r.minY + gy * u) }
+        func rect(_ gx: CGFloat, _ gy: CGFloat, _ gw: CGFloat, _ gh: CGFloat) -> CGRect {
+            CGRect(x: r.minX + gx * u, y: r.minY + gy * u, width: gw * u, height: gh * u)
+        }
+        var d = GlyphDrawing()
+        d.line = 2.4 * u
+        switch kind {
+        case "dash":
+            d.fill.addRoundedRect(in: rect(10.6, 2, 2.8, 18), cornerSize: CGSize(width: 1.4 * u, height: 1.4 * u))
+        case "double":
+            for x in [6.8, 14.4] as [CGFloat] {
+                d.fill.addRoundedRect(in: rect(x, 2, 2.8, 18), cornerSize: CGSize(width: 1.4 * u, height: 1.4 * u))
+            }
+        case "chevrons":
+            for y in [3, 10, 17] as [CGFloat] {
+                d.stroke.move(to: pt(5.5, y + 5))
+                d.stroke.addLine(to: pt(12, y))
+                d.stroke.addLine(to: pt(18.5, y + 5))
+            }
+        case "dots":
+            for (y, size) in [(2, 5), (10, 4), (17, 3)] as [(CGFloat, CGFloat)] {
+                d.fill.addEllipse(in: rect(12 - size / 2, y, size, size))
+            }
+        case "checker":
+            for row in 0..<4 {
+                for col in 0..<2 where (row + col).isMultiple(of: 2) {
+                    d.fill.addRect(rect(6 + CGFloat(col) * 6, 1 + CGFloat(row) * 5.5, 6, 5.5))
+                }
+            }
+        case "tread":
+            // Two tyre prints of slanted blocks.
+            for x in [5.5, 14.5] as [CGFloat] {
+                for i in 0..<5 {
+                    let y = 2 + CGFloat(i) * 4
+                    d.stroke.move(to: pt(x, y + 2))
+                    d.stroke.addLine(to: pt(x + 4, y))
+                }
+            }
+            d.line = 2 * u
+        case "comet":
+            var tail = Path()
+            tail.move(to: pt(7, 3))
+            tail.addQuadCurve(to: pt(17, 3), control: pt(12, -0.5))
+            tail.addQuadCurve(to: pt(12, 22), control: pt(16.5, 12))
+            tail.addQuadCurve(to: pt(7, 3), control: pt(7.5, 12))
+            tail.closeSubpath()
+            d.fill.addPath(tail)
+        default:
+            break    // "none"
+        }
+        return d
+    }
+}
+
+/// The trail behind a moving marker (plan 9.8), `chalk` at 50%.
+public struct TrailMark: View {
+    let kind: String
+    public init(_ kind: String) { self.kind = kind }
+
+    public var body: some View {
+        GeometryReader { proxy in
+            let d = GlyphArt.trail(kind, in: CGRect(origin: .zero, size: proxy.size))
+            ZStack {
+                d.fill.fill(Color.chalk)
+                d.stroke.stroke(Color.chalk, style: StrokeStyle(lineWidth: d.line, lineCap: .round, lineJoin: .round))
+            }
+        }
+        .aspectRatio(1, contentMode: .fit)
+        .opacity(Opacity.trail)
+        .accessibilityHidden(true)
     }
 }
 

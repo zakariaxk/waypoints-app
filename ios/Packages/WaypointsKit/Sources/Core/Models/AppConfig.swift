@@ -16,7 +16,7 @@ public struct AppConfig: Sendable, Hashable {
         self.linkHost = linkHost
     }
 
-    /// Info.plist key the composition root, `DeepLink`, and Settings read the link host from.
+    /// Info.plist key the composition root, `AppRouter`, and Settings read the link host from.
     public static let linkHostInfoKey = "WPLinkHost"
 
     /// LINK-4: the host that serves `site/` (`terms`, `privacy`, support). `LINK_HOST`
@@ -46,7 +46,7 @@ public struct AppConfig: Sendable, Hashable {
 }
 
 /// LINK-3: the link to share for a route. Lives in Core so features (which cannot import
-/// AppShell) share the same form `DeepLink` parses: `https://<LINK_HOST>/<path>` when a host
+/// AppShell) share the same form `AppRouter` parses: `https://<LINK_HOST>/<path>` when a host
 /// is configured, else `waypoints://<path>`.
 public extension Route {
     /// The configured universal-link host from Info.plist, lowercased, or nil.

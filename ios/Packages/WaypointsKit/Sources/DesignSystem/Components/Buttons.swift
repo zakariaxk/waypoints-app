@@ -35,9 +35,9 @@ struct FilledButtonStyle: ButtonStyle {
         configuration.label
             .typeStyle(.bodyStrong)
             .multilineTextAlignment(.center)
-            .opacity(isLoading ? 0 : 1)
-            .overlay { if isLoading { LoadingDots() } }
-            .foregroundStyle(kind.label(enabled: isEnabled))
+            // Clear, not transparent: the label keeps the width and stays the VoiceOver label.
+            .foregroundStyle(isLoading ? Color.clear : kind.label(enabled: isEnabled))
+            .overlay { if isLoading { LoadingDots().foregroundStyle(kind.label(enabled: isEnabled)) } }
             .padding(.horizontal, Space.s16)
             .padding(.vertical, Space.s12)
             .frame(maxWidth: .infinity, minHeight: height)
@@ -64,7 +64,7 @@ struct LoadingDots: View {
                 }
             }
         }
-        .accessibilityLabel(Text("Loading", bundle: .module))
+        .accessibilityHidden(true)
     }
 }
 
@@ -81,9 +81,12 @@ public struct PrimaryButton: View {
     }
 
     public var body: some View {
-        Button(title, action: action)
+        // A loading button ignores taps and VoiceOver activation alike (hit testing alone
+        // does not stop the accessibility action).
+        Button(title) { if !isLoading { action() } }
             .buttonStyle(FilledButtonStyle(kind: .primary, isLoading: isLoading))
             .allowsHitTesting(!isLoading)
+            .accessibilityValue(isLoading ? Text("Loading", bundle: .module) : Text(verbatim: ""))
     }
 }
 
@@ -99,9 +102,12 @@ public struct SecondaryButton: View {
     }
 
     public var body: some View {
-        Button(title, action: action)
+        // A loading button ignores taps and VoiceOver activation alike (hit testing alone
+        // does not stop the accessibility action).
+        Button(title) { if !isLoading { action() } }
             .buttonStyle(FilledButtonStyle(kind: .secondary, isLoading: isLoading))
             .allowsHitTesting(!isLoading)
+            .accessibilityValue(isLoading ? Text("Loading", bundle: .module) : Text(verbatim: ""))
     }
 }
 
@@ -157,9 +163,10 @@ public struct DestructiveButton: View {
     }
 
     public var body: some View {
-        Button(title) { isConfirming = true }
+        Button(title) { if !isLoading { isConfirming = true } }
             .buttonStyle(FilledButtonStyle(kind: .destructive, isLoading: isLoading))
             .allowsHitTesting(!isLoading)
+            .accessibilityValue(isLoading ? Text("Loading", bundle: .module) : Text(verbatim: ""))
             .confirmationDialog(title, isPresented: $isConfirming, titleVisibility: .visible) {
                 Button(confirmTitle, role: .destructive, action: action)
             } message: {
