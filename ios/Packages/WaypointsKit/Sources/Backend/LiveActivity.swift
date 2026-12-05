@@ -25,8 +25,6 @@ struct LiveActivity: ActivityRepository {
         }
     }
 
-    private struct IDRow: Decodable, Sendable { let id: UUID }
-
     func recent(limit: Int) async throws -> [ActivityItem] {
         let me = try ctx.me()
         let items = try await ctx.run {

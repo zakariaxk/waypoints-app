@@ -68,23 +68,12 @@ extension LiveMessages {
     func setMute(_ target: MuteTarget, for duration: MuteDuration?) async throws {
         let me = try ctx.me()
         let (kind, id) = column(target)
-        struct Body: Encodable {
-            let ownerId: UUID; let targetKind: String; let targetId: UUID; let until: Date?
-            // `until` is written even when nil, so "until turned back on" replaces a timed mute.
-            func encode(to encoder: any Encoder) throws {
-                var c = encoder.container(keyedBy: CodingKeys.self)
-                try c.encode(ownerId, forKey: .ownerId); try c.encode(targetKind, forKey: .targetKind)
-                try c.encode(targetId, forKey: .targetId); try c.encode(until, forKey: .until)
-            }
-            // Column names are literal: a custom encode bypasses snake_case conversion.
-            enum CodingKeys: String, CodingKey {
-                case ownerId = "owner_id", targetKind = "target_kind", targetId = "target_id", until
-            }
-        }
+        // `until` is written even when nil, so "until turned back on" replaces a timed mute.
+        struct Body: Encodable { let ownerId: UUID; let targetKind: String; let targetId: UUID; let until: Nullable<Date> }
         try await ctx.run {
             if let duration {
                 _ = try await ctx.table("mutes")
-                    .upsert(Body(ownerId: me.raw, targetKind: kind, targetId: id, until: duration.end()),
+                    .upsert(Body(ownerId: me.raw, targetKind: kind, targetId: id, until: .init(duration.end())),
                             onConflict: "owner_id,target_kind,target_id", returning: .minimal)
                     .execute()
             } else {

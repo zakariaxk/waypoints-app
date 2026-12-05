@@ -28,6 +28,16 @@ final class BackendContext: Sendable {
 
     func table(_ name: String) -> PostgrestQueryBuilder { client.from(name) }
 
+    /// `profiles` rows for many users, 100 ids per request so each URL stays short.
+    func profileRows(_ ids: [UUID]) async throws -> [ProfileRow] {
+        var out: [ProfileRow] = []
+        for start in stride(from: 0, to: ids.count, by: 100) {
+            let chunk = ids[start..<min(start + 100, ids.count)].map { $0.uuidString.lowercased() }
+            out += try await run { try await table("profiles").select().in("user_id", values: chunk).execute().value }
+        }
+        return out
+    }
+
     /// Runs a Supabase call and converts its errors into `WaypointsError`.
     func run<T: Sendable>(isolation: isolated (any Actor)? = #isolation,
                           _ body: () async throws -> T) async throws -> T {

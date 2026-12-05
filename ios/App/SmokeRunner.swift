@@ -138,14 +138,12 @@ enum SmokeRunner {
             try await env.messages.delete(sent.id)
         }
         await s.check("messages.live") { _ = await env.messages.live(.channel(try need(channels.first).id)) }
-        var threads: [MessageThread] = []
-        await s.check("messages.threads") { threads = try await env.messages.threads() }
+        await s.check("messages.threads") { _ = try await env.messages.threads() }
         await s.check("messages.openThread") {
             _ = try await env.messages.openThread(with: try need(friends.first).id, listing: nil)
         }
         await s.check("messages.unreadCount") { _ = try await first(await env.messages.unreadCount()) }
         await s.check("messages.unreadCounts") { _ = try await env.messages.unreadCounts(in: channels.map(\.id)) }
-        _ = threads
 
         // Posts
         var posts: [Post] = []

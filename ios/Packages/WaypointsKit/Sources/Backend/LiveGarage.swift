@@ -55,15 +55,12 @@ struct LiveGarage: GarageRepository {
     }
 
     func paintNames(forMake make: String) async throws -> [String] {
-        struct Row: Decodable { let paint_name: String? }
-        let rows: [Row] = try await ctx.run {
+        let rows: [PaintRow] = try await ctx.run {
             try await ctx.table("cars").select("paint_name")
-                .ilike("make", pattern: make).not("paint_name", operator: .is, value: "null")
+                .ilike("make", pattern: filterSafe(make)).not("paint_name", operator: .is, value: "null")
                 .limit(200).execute().value
         }
-        return rows.compactMap(\.paint_name)
-            .reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-            .sorted()
+        return Array(Set(rows.map(\.paintName))).sorted()
     }
 
     func reorderCars(_ ids: [CarID]) async throws {

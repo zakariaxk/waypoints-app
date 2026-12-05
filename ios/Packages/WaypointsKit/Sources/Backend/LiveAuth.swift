@@ -104,11 +104,7 @@ actor LiveAuth: AuthService {
     }
 
     func accessToken() async throws -> String {
-        do {
-            return try await ctx.client.auth.session.accessToken
-        } catch {
-            throw BackendContext.map(error)
-        }
+        try await ctx.run { try await ctx.client.auth.session.accessToken }
     }
 
     func signInWithApple(idToken: String, nonce: String) async throws -> AuthSession {

@@ -9,24 +9,20 @@ import SafetyKit
 import SwiftUI
 import VehicleCatalog
 
-/// Builds `AppEnvironment` from each infrastructure module's factory. Every factory returns the
-/// preview implementation until its owning package replaces it (plan section 12, W0-A).
+/// Builds `AppEnvironment` from each infrastructure module's live factory.
 @MainActor
 enum CompositionRoot {
     static func makeShell() -> ShellModel {
         #if DEBUG
-        if LaunchOptions.current.preview {
-            // -wp-preview (PRD 7.1): no backend, the realistic preview seed, signed in.
-            let shell = ShellModel(makeEnvironment: { PreviewEnvironment.make(signedIn: true, router: $0) })
-            registerDebugScreens(in: shell)
-            return shell
-        }
-        #endif
-        let shell = ShellModel(makeEnvironment: makeEnvironment(router:))
-        #if DEBUG
+        // -wp-preview (PRD 7.1): no backend, the realistic preview seed, signed in.
+        let shell = LaunchOptions.current.preview
+            ? ShellModel(makeEnvironment: { PreviewEnvironment.make(signedIn: true, router: $0) })
+            : ShellModel(makeEnvironment: makeEnvironment(router:))
         registerDebugScreens(in: shell)
-        #endif
         return shell
+        #else
+        return ShellModel(makeEnvironment: makeEnvironment(router:))
+        #endif
     }
 
     #if DEBUG

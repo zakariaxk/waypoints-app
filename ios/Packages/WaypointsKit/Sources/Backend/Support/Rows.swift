@@ -12,7 +12,7 @@ struct ProfileRow: Decodable, Sendable {
     let bio: String?
     let avatarPath: String?
     let homeRegion: String?
-    let markerIcon: String?
+    let markerIcon: String
     let markerTrail: String?
     let primaryCarId: UUID?
     let birthYear: Int?
@@ -21,7 +21,7 @@ struct ProfileRow: Decodable, Sendable {
 
     var model: Profile {
         Profile(userID: UserID(raw: userId), uid: RealtimeUID(max(uid, 0)), handle: handle, displayName: displayName,
-                bio: bio ?? "", avatarPath: avatarPath, homeRegion: homeRegion, markerIcon: markerIcon ?? "coupe",
+                bio: bio ?? "", avatarPath: avatarPath, homeRegion: homeRegion, markerIcon: markerIcon,
                 markerTrail: markerTrail, primaryCarID: primaryCarId.map(CarID.init(raw:)), birthYear: birthYear,
                 acceptedTermsAt: acceptedTermsAt, createdAt: createdAt)
     }
@@ -85,16 +85,16 @@ struct CarRow: Decodable, Sendable {
     let colorHex: String?
     let paintName: String?
     let clearance: Clearance
-    let specOverrides: SpecRow?
-    let mods: [String]?
+    let specOverrides: SpecRow
+    let mods: [String]
     let sort: Int
     let createdAt: Date
 
     var car: Car {
         Car(id: CarID(raw: id), ownerID: UserID(raw: ownerId), catalogVariantID: catalogVariantId, year: year,
             make: make, model: model, trim: trim, nickname: nickname, colorFamily: colorFamily, colorHex: colorHex,
-            paintName: paintName, clearance: clearance, specOverrides: specOverrides?.model ?? .init(),
-            mods: mods ?? [], sort: sort, createdAt: createdAt)
+            paintName: paintName, clearance: clearance, specOverrides: specOverrides.model,
+            mods: mods, sort: sort, createdAt: createdAt)
     }
 }
 
@@ -130,6 +130,10 @@ struct CarWrite: Encodable, Sendable {
     }
 }
 
+/// `select paint_name` rows. The decoder converts keys to camelCase, so a `paint_name`
+/// property would never match.
+struct PaintRow: Decodable, Sendable { let paintName: String }
+
 struct CarPhotoRow: Decodable, Sendable {
     let id: UUID
     let carId: UUID
@@ -152,18 +156,18 @@ struct BuildEntryRow: Decodable, Sendable {
     let body: String?
     let photoPath: String?
     let modId: String?
-    let isService: Bool?
+    let isService: Bool
     let odometer: Int?
     let odometerUnit: OdometerUnit?
     let remindOn: Date?
-    let isPlanned: Bool?
+    let isPlanned: Bool
     let createdAt: Date
 
     var model: BuildEntry {
         BuildEntry(id: BuildEntryID(raw: id), carID: CarID(raw: carId), happenedOn: happenedOn, title: title,
-                   body: body ?? "", photoPath: photoPath, modID: modId, isService: isService ?? false,
+                   body: body ?? "", photoPath: photoPath, modID: modId, isService: isService,
                    odometer: odometer, odometerUnit: odometerUnit, remindOn: remindOn,
-                   isPlanned: isPlanned ?? false, createdAt: createdAt)
+                   isPlanned: isPlanned, createdAt: createdAt)
     }
 }
 
@@ -242,7 +246,7 @@ struct MeetRow: Decodable, Sendable {
     let roadId: UUID?
     let winnerCarId: UUID?
     /// MEET-15. Absent from `meets_in_bbox` rows.
-    var capacity: Int?
+    let capacity: Int?
 
     var model: Meet {
         let coordinate = latitude.flatMap { lat in longitude.map { Coordinate(latitude: lat, longitude: $0) } }
@@ -258,15 +262,13 @@ struct MeetRow: Decodable, Sendable {
     }
 }
 
-struct RSVPRow: Codable, Sendable {
+struct RSVPRow: Decodable, Sendable {
     let meetId: UUID
     let userId: UUID
     let status: RSVPStatus
     let carId: UUID?
-    /// NAV-15, migration 20261114060000. Absent before it is applied.
-    var onTheWayUntil: Date?
-    /// MEET-15, migration 20261115020000.
-    var waitlistedAt: Date?
+    let onTheWayUntil: Date?
+    let waitlistedAt: Date?
 
     var model: MeetRSVP {
         MeetRSVP(meetID: MeetID(raw: meetId), userID: UserID(raw: userId), status: status,
@@ -318,7 +320,7 @@ struct RoadRow: Decodable, Sendable {
     }
 }
 
-struct RoadRatingRow: Codable, Sendable {
+struct RoadRatingRow: Decodable, Sendable {
     let surface: Int
     let scenery: Int
     let traffic: Int
@@ -425,7 +427,7 @@ struct MessageRow: Decodable, Sendable {
     let channelId: UUID?
     let threadId: UUID?
     let authorId: UUID
-    let body: String?
+    let body: String
     let attachmentPath: String?
     let deletedAt: Date?
     let createdAt: Date
@@ -435,7 +437,7 @@ struct MessageRow: Decodable, Sendable {
         if let channelId { target = .channel(ChannelID(raw: channelId)) }
         else if let threadId { target = .thread(ThreadID(raw: threadId)) }
         else { return nil }
-        return Message(id: MessageID(raw: id), target: target, authorID: UserID(raw: authorId), body: body ?? "",
+        return Message(id: MessageID(raw: id), target: target, authorID: UserID(raw: authorId), body: body,
                        attachmentPath: attachmentPath, deletedAt: deletedAt, createdAt: createdAt)
     }
 }
@@ -538,7 +540,7 @@ struct ListingRow: Decodable, Sendable {
     let createdAt: Date
     let listingPhotos: [ListingPhotoRow]?
     let category: ListingCategory?
-    let updatedAt: Date?
+    let updatedAt: Date
 
     func model(saved: Bool) -> Listing {
         let fits = fitsMake.map { Fitment(make: $0, model: fitsModel, yearFrom: fitsYearFrom, yearTo: fitsYearTo) }
@@ -604,12 +606,12 @@ struct RaceResultRow: Decodable, Sendable {
     let sixtyFtMs: Int?
     let inputLog: String?
     let createdAt: Date
-    let modelVersion: Int?
+    let modelVersion: Int
 
     var model: RaceResult {
         RaceResult(id: RaceResultID(raw: id), userID: UserID(raw: userId), carID: CarID(raw: carId), mods: mods ?? [],
                    reactionMs: reactionMs ?? 0, etMs: etMs, trapMphX10: trapMphX10 ?? 0, sixtyFtMs: sixtyFtMs ?? 0,
-                   inputLog: Bytea.decode(inputLog), createdAt: createdAt, modelVersion: modelVersion ?? 1)
+                   inputLog: Bytea.decode(inputLog), createdAt: createdAt, modelVersion: modelVersion)
     }
 }
 

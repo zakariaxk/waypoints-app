@@ -267,10 +267,10 @@ struct LiveMessages: MessageRepository {
         var latest: [UUID: Core.Message] = [:]
         if !rows.isEmpty {
             let threadIDs = rows.map { $0.id.uuidString.lowercased() }
-            let msgs: [MessageRow] = (try? await ctx.run {
+            let msgs: [MessageRow] = try await ctx.run {
                 try await ctx.table("messages").select().in("thread_id", values: threadIDs)
                     .order("id", ascending: false).limit(1000).execute().value
-            }) ?? []
+            }
             for row in msgs {
                 guard let m = row.model, let tid = row.threadId, latest[tid] == nil else { continue }
                 latest[tid] = m
@@ -328,42 +328,34 @@ struct LiveMessages: MessageRepository {
         try await ctx.run {
             _ = try await ctx.table("read_markers").upsert(b, onConflict: "user_id,channel_id,thread_id", returning: .minimal).execute()
         }
-        await unread.send(await countUnread())
+        if let count = await countUnread() { await unread.send(count) }
     }
 
     func unreadCounts(in channels: [ChannelID]) async throws -> [ChannelID: Int] {
         guard !channels.isEmpty else { return [:] }
-        // channel_unread computes every channel I belong to in one query; keep the asked-for set.
+        let wanted = Set(channels)
+        return try await channelUnread().filter { wanted.contains($0.key) }
+    }
+
+    /// `channel_unread` counts every channel of every team I belong to in one query.
+    private func channelUnread() async throws -> [ChannelID: Int] {
         struct Row: Decodable { let channelId: UUID; let unreadCount: Int }
-        let wanted = Set(channels.map { $0.key })
         let rows: [Row] = try await ctx.run {
             try await ctx.client.rpc("channel_unread").execute().value
         }
-        return Dictionary(rows.compactMap { row -> (ChannelID, Int)? in
-            guard wanted.contains(row.channelId.uuidString.lowercased()) else { return nil }
-            return (ChannelID(raw: row.channelId), row.unreadCount)
-        }) { a, _ in a }
+        return Dictionary(rows.map { (ChannelID(raw: $0.channelId), $0.unreadCount) }) { a, _ in a }
     }
 
-    private func countUnread() async -> Int {
-        let dms = ((try? await threads()) ?? []).reduce(0) { $0 + $1.unreadCount }
-        let teams = LiveTeams(ctx: ctx)
-        let myTeams = (try? await teams.myTeams()) ?? []
-        var text: [ChannelID] = []
-        if !myTeams.isEmpty {
-            let teamIDs = myTeams.map { $0.id.key }
-            let chans: [ChannelRow] = (try? await ctx.table("channels").select()
-                .in("team_id", values: teamIDs).limit(200).execute().value) ?? []
-            text = chans.filter { $0.kind == .text }.map { ChannelID(raw: $0.id) }
-        }
-        return dms + ((try? await unreadCounts(in: text)) ?? [:]).values.reduce(0, +)
+    /// The badge stream cannot throw: a failed count keeps the last value rather than
+    /// showing zero.
+    private func countUnread() async -> Int? {
+        guard let dms = try? await threads(), let channels = try? await channelUnread() else { return nil }
+        return dms.reduce(0) { $0 + $1.unreadCount } + channels.values.reduce(0, +)
     }
 
     func unreadCount() async -> AsyncStream<Int> {
         let stream = await unread.subscribe(initial: 0)
-        let fan = unread
-        let count = await countUnread()
-        await fan.send(count)
+        if let count = await countUnread() { await unread.send(count) }
         return stream
     }
 }
@@ -373,16 +365,19 @@ struct LiveMessages: MessageRepository {
 struct LivePosts: PostRepository {
     let ctx: BackendContext
 
-    private func liked(_ ids: [UUID]) async -> Set<UUID> {
-        guard let me = try? ctx.me(), !ids.isEmpty else { return [] }
+    private func liked(_ ids: [UUID]) async throws -> Set<UUID> {
+        guard !ids.isEmpty else { return [] }
+        let me = try ctx.me()
         struct Row: Decodable { let postId: UUID }
-        let rows: [Row] = (try? await ctx.table("post_likes").select("post_id").eq("user_id", value: me.key)
-            .in("post_id", values: ids.map { $0.uuidString.lowercased() }).execute().value) ?? []
+        let rows: [Row] = try await ctx.run {
+            try await ctx.table("post_likes").select("post_id").eq("user_id", value: me.key)
+                .in("post_id", values: ids.map { $0.uuidString.lowercased() }).execute().value
+        }
         return Set(rows.map(\.postId))
     }
 
-    private func models(_ rows: [PostRow]) async -> [Post] {
-        let likes = await liked(rows.map(\.id))
+    private func models(_ rows: [PostRow]) async throws -> [Post] {
+        let likes = try await liked(rows.map(\.id))
         return rows.map { $0.model(liked: likes.contains($0.id)) }
     }
 
@@ -394,7 +389,7 @@ struct LivePosts: PostRepository {
             try await ctx.client.rpc("feed_for_you", params: Params(after: start, lim: limit)).select(PostRow.columns).execute().value
         }
         let next = rows.count == limit ? PageCursor(raw: String(start + rows.count)) : nil
-        return Page(items: await models(rows), next: next)
+        return Page(items: try await models(rows), next: next)
     }
 
     func followingFeed(after cursor: PageCursor?, limit: Int) async throws -> Page<Post> {
@@ -408,7 +403,7 @@ struct LivePosts: PostRepository {
                 .select(PostRow.columns).execute().value
         }
         let next = rows.count == lim ? rows.last.map { PageCursor(raw: PostgresDate.timestamp($0.createdAt)) } : nil
-        return Page(items: await models(rows), next: next)
+        return Page(items: try await models(rows), next: next)
     }
 
     func posts(by author: UserID) async throws -> [Post] {
@@ -416,14 +411,14 @@ struct LivePosts: PostRepository {
             try await ctx.table("posts").select(PostRow.columns).eq("author_id", value: author.key).order("created_at", ascending: false)
                 .limit(60).execute().value
         }
-        return await models(rows)
+        return try await models(rows)
     }
 
     func post(_ id: PostID) async throws -> Post {
         let row: PostRow = try await ctx.run {
             try await ctx.table("posts").select(PostRow.columns).eq("id", value: id.key).single().execute().value
         }
-        return await models([row])[0]
+        return try await models([row])[0]
     }
 
     func postsFromMeet(_ meet: MeetID) async throws -> [Post] {
@@ -431,7 +426,7 @@ struct LivePosts: PostRepository {
             try await ctx.table("posts").select(PostRow.columns).eq("meet_id", value: meet.key)
                 .order("created_at", ascending: false).limit(60).execute().value
         }
-        return await models(rows)
+        return try await models(rows)
     }
 
     /// A photo post inserts the post, then its photos (`post_photos`, FEED-11).
@@ -565,8 +560,6 @@ struct LivePosts: PostRepository {
 
 struct LiveShowdown: ShowdownRepository {
     let ctx: BackendContext
-    let garage: any GarageRepository
-    let profiles: any ProfileRepository
 
     func entry(for car: CarID) async throws -> ShowdownEntry? {
         try await ctx.run {
@@ -588,12 +581,6 @@ struct LiveShowdown: ShowdownRepository {
         try await ctx.run { _ = try await ctx.table("showdown_entries").delete(returning: .minimal).eq("car_id", value: car.key).execute() }
     }
 
-    private func contender(_ e: ShowdownEntry) async throws -> ShowdownContender {
-        let car = try await garage.car(e.carID)
-        return ShowdownContender(car: car, owner: try await profiles.profile(car.ownerID),
-                                 photos: try await garage.photos(of: e.carID), entry: e)
-    }
-
     /// Cars, owners and photos for many entries in three queries (was three per entry).
     private func contenders(_ entries: [ShowdownEntry]) async throws -> [ShowdownContender] {
         guard !entries.isEmpty else { return [] }
@@ -602,14 +589,7 @@ struct LiveShowdown: ShowdownRepository {
             try await ctx.table("cars").select().in("id", values: carKeys).limit(500).execute().value
         }
         let carsByID = Dictionary(carRows.map { ($0.id, $0.car) }) { a, _ in a }
-        let ownerKeys = Array(Set(carRows.map { $0.car.ownerID.key }))
-        var profRows: [ProfileRow] = []
-        for start in stride(from: 0, to: ownerKeys.count, by: 100) {
-            let chunk = Array(ownerKeys[start..<min(start + 100, ownerKeys.count)])
-            profRows += try await ctx.run {
-                try await ctx.table("profiles").select().in("user_id", values: chunk).execute().value
-            }
-        }
+        let profRows = try await ctx.profileRows(Array(Set(carRows.map(\.ownerId))))
         let profByID = Dictionary(profRows.map { ($0.userId, $0.model) }) { a, _ in a }
         let photoRows: [CarPhotoRow] = try await ctx.run {
             try await ctx.table("car_photos").select().in("car_id", values: carKeys).order("sort").limit(2000).execute().value
@@ -638,7 +618,9 @@ struct LiveShowdown: ShowdownRepository {
         }
         let byID = Dictionary(rows.map { ($0.carId, $0.model) }, uniquingKeysWith: { x, _ in x })
         guard let ea = byID[pair.a], let eb = byID[pair.b] else { return nil }
-        return ShowdownPair(left: try await contender(ea), right: try await contender(eb))
+        let both = try await contenders([ea, eb])
+        guard both.count == 2 else { return nil }
+        return ShowdownPair(left: both[0], right: both[1])
     }
 
     func vote(winner: CarID, loser: CarID) async throws {
@@ -681,12 +663,17 @@ struct LiveShowdown: ShowdownRepository {
 struct LiveMarket: MarketRepository {
     let ctx: BackendContext
 
-    private func saved() async -> Set<UUID> {
-        guard let me = try? ctx.me() else { return [] }
+    /// Rows mapped with `savedByMe` from one `listing_saves` lookup over their ids.
+    private func models(_ rows: [ListingRow]) async throws -> [Listing] {
+        guard !rows.isEmpty else { return [] }
+        let me = try ctx.me()
         struct Row: Decodable { let listingId: UUID }
-        let rows: [Row] = (try? await ctx.table("listing_saves").select("listing_id").eq("user_id", value: me.key)
-            .limit(500).execute().value) ?? []
-        return Set(rows.map(\.listingId))
+        let saved: [Row] = try await ctx.run {
+            try await ctx.table("listing_saves").select("listing_id").eq("user_id", value: me.key)
+                .in("listing_id", values: rows.map { $0.id.uuidString.lowercased() }).execute().value
+        }
+        let ids = Set(saved.map(\.listingId))
+        return rows.map { $0.model(saved: ids.contains($0.id)) }
     }
 
     func listings(_ filter: ListingFilter, after cursor: PageCursor?, limit: Int) async throws -> Page<Listing> {
@@ -717,16 +704,15 @@ struct LiveMarket: MarketRepository {
             if let cursor { q = q.lt("created_at", value: cursor.raw) }
             return try await q.order("created_at", ascending: false).limit(limit).execute().value
         }
-        let s = await saved()
         let next = rows.count == limit ? rows.last.map { PageCursor(raw: PostgresDate.timestamp($0.createdAt)) } : nil
-        return Page(items: rows.map { $0.model(saved: s.contains($0.id)) }, next: next)
+        return Page(items: try await models(rows), next: next)
     }
 
     func listing(_ id: ListingID) async throws -> Listing {
         let row: ListingRow = try await ctx.run {
             try await ctx.table("listings").select(listingColumns).eq("id", value: id.key).single().execute().value
         }
-        return row.model(saved: await saved().contains(row.id))
+        return try await models([row])[0]
     }
 
     func listings(by seller: UserID) async throws -> [Listing] {
@@ -734,8 +720,7 @@ struct LiveMarket: MarketRepository {
             try await ctx.table("listings").select(listingColumns).eq("seller_id", value: seller.key).neq("status", value: "removed")
                 .order("created_at", ascending: false).limit(200).execute().value
         }
-        let s = await saved()
-        return rows.map { $0.model(saved: s.contains($0.id)) }
+        return try await models(rows)
     }
 
     func activeListing(forCar car: CarID) async throws -> Listing? {
@@ -745,8 +730,7 @@ struct LiveMarket: MarketRepository {
                 .gte("updated_at", value: PostgresDate.timestamp(Date.now.addingTimeInterval(-Listing.expiresAfter)))
                 .order("created_at", ascending: false).limit(1).execute().value
         }
-        guard let row = rows.first else { return nil }
-        return row.model(saved: await saved().contains(row.id))
+        return try await models(rows).first
     }
 
     func createListing(_ draft: ListingDraft) async throws -> Listing {
@@ -839,38 +823,43 @@ struct LiveProgress: ProgressRepository {
         }
     }
 
-    private func count(_ table: String, _ column: String, _ me: UserID) async -> Int {
-        let rows: [IDLess] = (try? await ctx.table(table).select(column).eq(column, value: me.key).limit(1000).execute().value) ?? []
-        return rows.count
+    /// Rows in `table` whose `column` is me, counted server-side.
+    private func count(_ table: String, _ column: String, _ me: UserID) async throws -> Int {
+        try await ctx.run {
+            try await ctx.table(table).select(column, head: true, count: .exact).eq(column, value: me.key).execute().count ?? 0
+        }
     }
-
-    private struct IDLess: Decodable {}
 
     func myProgress() async throws -> [AchievementProgress] {
         let me = try ctx.me()
         let earned = Dictionary(uniqueKeysWithValues: try await achievements(of: me).map { ($0.key, $0.earnedAt) })
         struct Conf: Decodable { let confirmations: Int }
         // Targets top out at 100, so 1000-row caps never change a progress value.
-        let reports: [Conf] = (try? await ctx.table("reports").select("confirmations").eq("author_id", value: me.key).limit(1000).execute().value) ?? []
+        let reports: [Conf] = try await ctx.run {
+            try await ctx.table("reports").select("confirmations").eq("author_id", value: me.key).limit(1000).execute().value
+        }
         let confirmed = reports.filter { $0.confirmations > 1 }.count
         struct Spot: Decodable { let catalogModelId: Int64? }
-        let spots: [Spot] = (try? await ctx.table("spots").select("catalog_model_id").eq("spotter_id", value: me.key).limit(1000).execute().value) ?? []
-        let roads = await count("road_ratings", "user_id", me)
-        let posts = await count("posts", "author_id", me)
-        let listings = await count("listings", "seller_id", me)
-        let venue = await count("venue_notes", "author_id", me)
-        let teams = await count("team_members", "user_id", me)
+        let spots: [Spot] = try await ctx.run {
+            try await ctx.table("spots").select("catalog_model_id").eq("spotter_id", value: me.key).limit(1000).execute().value
+        }
+        let roads = try await count("road_ratings", "user_id", me)
+        let posts = try await count("posts", "author_id", me)
+        let listings = try await count("listings", "seller_id", me)
+        let venue = try await count("venue_notes", "author_id", me)
+        let teams = try await count("team_members", "user_id", me)
+        let raceCount = try await count("race_results", "user_id", me)
         struct Race: Decodable { let etMs: Int }
-        // et_ms ascending keeps the true best inside the cap; count only needs >= 1.
-        let races: [Race] = (try? await ctx.table("race_results").select("et_ms").eq("user_id", value: me.key)
-            .order("et_ms").limit(1000).execute().value) ?? []
-        let best = races.map(\.etMs).min() ?? Int.max
+        let fastest: [Race] = try await ctx.run {
+            try await ctx.table("race_results").select("et_ms").eq("user_id", value: me.key).order("et_ms").limit(1).execute().value
+        }
+        let best = fastest.first?.etMs ?? Int.max
+        let models = Set(spots.compactMap(\.catalogModelId)).count
         let current: [String: Int] = [
             "reports_1": confirmed, "reports_10": confirmed, "reports_50": confirmed,
-            "spots_5": Set(spots.compactMap(\.catalogModelId)).count, "spots_10": Set(spots.compactMap(\.catalogModelId)).count,
-            "spots_25": Set(spots.compactMap(\.catalogModelId)).count, "spots_100": Set(spots.compactMap(\.catalogModelId)).count,
+            "spots_5": models, "spots_10": models, "spots_25": models, "spots_100": models,
             "roads_1": roads, "roads_5": roads, "posts_5": posts,
-            "listing_1": listings, "venue_5": venue, "teams_join": teams, "strip_1": races.count,
+            "listing_1": listings, "venue_5": venue, "teams_join": teams, "strip_1": raceCount,
             "strip_12s": best < 12000 ? 1 : 0, "strip_10s": best < 10000 ? 1 : 0,
         ]
         return Self.targets.map { key, target in
