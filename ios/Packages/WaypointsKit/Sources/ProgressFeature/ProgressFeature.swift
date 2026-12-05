@@ -13,25 +13,12 @@ public enum ProgressFeature: FeatureModule {
         registry.registerMapSheetSection(UnlockSection(env: env))
     }
 
-    /// Which icon or trail each key unlocks.
-    static let unlocks: [String: (name: String, trail: Bool)] = [
-        "first_meet": ("lowrider", false), "host_3": ("safety_car", false), "reports_10": ("rally", false),
-        "reports_50": ("lifted_truck", false), "spots_25": ("shooting_brake", false), "spots_100": ("woody_wagon", false),
-        "roads_5": ("targa", false), "build_10": ("restomod", false), "showdown_top10": ("wide_body", false),
-        "convoy_lead": ("flatbed", false), "strip_12s": ("drift", false), "strip_10s": ("time_attack", false),
-        "teams_join": ("dually", false), "meets_5": ("fastback_classic", false), "friends_5": ("microcar", false),
-        "convoy_3": ("van_camper", false), "listing_1": ("ute", false), "showdown_50": ("gt_wing_hatch", false),
-        "build_25": ("rat_rod", false), "venue_5": ("box_truck", false), "reports_1": ("dash", true),
-        "meets_1": ("double", true), "convoy_1": ("chevrons", true), "spots_5": ("dots", true),
-        "strip_1": ("checker", true), "roads_1": ("tread", true), "posts_5": ("comet", true),
-    ]
-
     /// The earned key to announce, if any, and the seen list to store (comma-separated keys).
     /// On first run everything earned so far counts as seen, so nothing old is "new".
     static func announce(earned: [String], seenRaw: String) -> (key: String?, seenRaw: String) {
         if seenRaw.isEmpty { return (nil, (["-"] + earned).joined(separator: ",")) }
         let seen = Set(seenRaw.split(separator: ",").map(String.init))
-        return (earned.first { !seen.contains($0) && unlocks[$0] != nil }, seenRaw)
+        return (earned.first { !seen.contains($0) && Unlock.byKey[$0] != nil }, seenRaw)
     }
 
     static func seen(_ raw: String, adding key: String) -> String {
@@ -50,7 +37,7 @@ struct UnlockView: View {
     let env: AppEnvironment
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("progress.seen") private var seenRaw = ""
-    @State private var fresh: (key: String, name: String, trail: Bool)?
+    @State private var fresh: Unlock?
     @State private var shown = false
     @State private var failed = false
 
@@ -94,7 +81,7 @@ struct UnlockView: View {
             guard let progress = try? await env.progress.myProgress() else { return }
             let result = ProgressFeature.announce(earned: progress.filter { $0.earnedAt != nil }.map(\.key), seenRaw: seenRaw)
             seenRaw = result.seenRaw
-            if let key = result.key, let u = ProgressFeature.unlocks[key] { fresh = (key, u.name, u.trail) }
+            if let key = result.key { fresh = Unlock.byKey[key] }
         }
     }
 

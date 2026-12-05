@@ -169,7 +169,7 @@ final class DriveModel: NSObject, SCNSceneRendererDelegate {
         // Wheel nodes hang off the chassis: their transform relative to it is the attachment.
         for w in rig.vehicle.wheels { rig.node.addChildNode(w.node) }
         track.scene.physicsWorld.addBehavior(rig.vehicle)
-        synth.apply(.drive(spec, mods: mods))
+        synth.apply(.from(spec, mods: mods))
     }
 
     /// Your own speed on the loop, in the locale's road unit (SET-3).

@@ -39,29 +39,6 @@ private struct DebugBuilds: View {
 }
 #endif
 
-extension SoundProfile {
-    /// The synthesizer profile for a spec with mods.
-    static func from(_ spec: VehicleSpec, mods: [Mod]) -> SoundProfile {
-        var p = SoundProfile(layout: .from(cylinders: spec.cylinders, flat: spec.layout == .flat,
-                                           crossPlane: spec.crankPlane == .cross, rotary: spec.layout == .rotary),
-                             redline: spec.redline, whistle: spec.aspiration == .turbo || spec.aspiration == .twinCharged)
-        if spec.aspiration == .supercharged { p.whine = true }
-        for m in mods {
-            let s = m.sound
-            p.gainDb += s.gainDb
-            p.cutoffScale *= s.cutoffScale
-            p.brightness += s.brightness
-            p.reflection += s.reflection
-            if s.removesResonator { p.resonator = false }
-            p.crackle = p.crackle || s.crackle
-            p.whine = p.whine || s.whine
-            p.whistle = (p.whistle || s.whistle) && !s.whine
-        }
-        p.gainDb = min(p.gainDb, 14)
-        return p
-    }
-}
-
 @MainActor
 @Observable
 final class ModSimModel {
@@ -195,16 +172,16 @@ final class ModSimModel {
     }
 
     func toggle(_ m: Mod) {
-        mods = ModRules.toggling(m, in: mods)
+        mods = ModCatalog.toggling(m, in: mods)
         if mods.contains(m.id), !missing(for: m).isEmpty { prompt = m }
         applySound()
     }
 
-    func missing(for m: Mod) -> [Mod] { ModRules.missing(for: m, in: mods, available: available) }
+    func missing(for m: Mod) -> [Mod] { ModCatalog.missing(for: m, in: mods, available: available) }
 
     /// Switches on what `m` still needs, each by the same rules as a tap.
     func addMissing(for m: Mod) {
-        for r in missing(for: m) where !mods.contains(r.id) { mods = ModRules.toggling(r, in: mods) }
+        for r in missing(for: m) where !mods.contains(r.id) { mods = ModCatalog.toggling(r, in: mods) }
         applySound()
     }
 
@@ -660,7 +637,7 @@ struct ModSimView: View {
                         let range = m.absolute == nil ? String(localized: "est. \(m.rangeText(base: base))", bundle: .module)
                             : m.rangeText(base: base)
                         Row(Text(verbatim: m.name),
-                            subtitle: m.requiresTune && !ModRules.tuned(model.mods)
+                            subtitle: m.requiresTune && !ModCatalog.tuned(model.mods)
                                 ? Text("Needs a tune · \(range)", bundle: .module) : Text(verbatim: range),
                             trailing: {
                                 HStack(spacing: Space.s8) {

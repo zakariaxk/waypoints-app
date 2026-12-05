@@ -154,28 +154,35 @@ struct MarkerPicker: View {
     @State private var tick = 0
     @State private var working = false
 
-    /// Which key unlocks which icon or trail (plan 9.8 and W5-5).
-    static let unlocks: [String: (key: String, text: String)] = [
-        "lowrider": ("first_meet", String(localized: "First meet: RSVP Going and show up.", bundle: .module)),
-        "safety_car": ("host_3", String(localized: "Host 3 meets with at least 5 people checked in.", bundle: .module)),
-        "rally": ("reports_10", String(localized: "Rally: get 10 reports confirmed.", bundle: .module)),
-        "lifted_truck": ("reports_50", String(localized: "Get 50 reports confirmed.", bundle: .module)),
-        "shooting_brake": ("spots_25", String(localized: "Spot 25 different models.", bundle: .module)),
-        "woody_wagon": ("spots_100", String(localized: "Spot 100 different models.", bundle: .module)),
-        "targa": ("roads_5", String(localized: "Rate 5 roads.", bundle: .module)),
-        "restomod": ("build_10", String(localized: "Log 10 timeline entries on one car.", bundle: .module)),
-        "wide_body": ("showdown_top10", String(localized: "Get a car into the weekly top 10 of its class.", bundle: .module)),
-        "flatbed": ("convoy_lead", String(localized: "Lead a convoy of 5 or more to its destination.", bundle: .module)),
-        "drift": ("strip_12s", String(localized: "Run a virtual quarter mile under 12 seconds.", bundle: .module)),
-        "time_attack": ("strip_10s", String(localized: "Run a virtual quarter mile under 10 seconds.", bundle: .module)),
-        "dually": ("teams_join", String(localized: "Join a team.", bundle: .module)), "fastback_classic": ("meets_5", String(localized: "Go to 5 meets.", bundle: .module)),
-        "microcar": ("friends_5", String(localized: "Add 5 friends.", bundle: .module)), "van_camper": ("convoy_3", String(localized: "Drive in 3 convoys.", bundle: .module)),
-        "ute": ("listing_1", String(localized: "List something in the market.", bundle: .module)), "gt_wing_hatch": ("showdown_50", String(localized: "Judge 50 Showdown pairs.", bundle: .module)),
-        "rat_rod": ("build_25", String(localized: "Log 25 timeline entries.", bundle: .module)), "box_truck": ("venue_5", String(localized: "Add 5 venue notes.", bundle: .module)),
-        "dash": ("reports_1", String(localized: "Post your first report.", bundle: .module)), "double": ("meets_1", String(localized: "Go to a meet.", bundle: .module)),
-        "chevrons": ("convoy_1", String(localized: "Drive in a convoy.", bundle: .module)), "dots": ("spots_5", String(localized: "Spot 5 models.", bundle: .module)),
-        "checker": ("strip_1", String(localized: "Run the strip once.", bundle: .module)), "tread": ("roads_1", String(localized: "Rate a road.", bundle: .module)),
-        "comet": ("posts_5", String(localized: "Post 5 videos.", bundle: .module)),
+    /// What earns each unlock, by achievement key (`Unlock.all`, plan 9.8 and W5-5).
+    static let requirements: [String: String] = [
+        "first_meet": String(localized: "First meet: RSVP Going and show up.", bundle: .module),
+        "host_3": String(localized: "Host 3 meets with at least 5 people checked in.", bundle: .module),
+        "reports_10": String(localized: "Rally: get 10 reports confirmed.", bundle: .module),
+        "reports_50": String(localized: "Get 50 reports confirmed.", bundle: .module),
+        "spots_25": String(localized: "Spot 25 different models.", bundle: .module),
+        "spots_100": String(localized: "Spot 100 different models.", bundle: .module),
+        "roads_5": String(localized: "Rate 5 roads.", bundle: .module),
+        "build_10": String(localized: "Log 10 timeline entries on one car.", bundle: .module),
+        "showdown_top10": String(localized: "Get a car into the weekly top 10 of its class.", bundle: .module),
+        "convoy_lead": String(localized: "Lead a convoy of 5 or more to its destination.", bundle: .module),
+        "strip_12s": String(localized: "Run a virtual quarter mile under 12 seconds.", bundle: .module),
+        "strip_10s": String(localized: "Run a virtual quarter mile under 10 seconds.", bundle: .module),
+        "teams_join": String(localized: "Join a team.", bundle: .module),
+        "meets_5": String(localized: "Go to 5 meets.", bundle: .module),
+        "friends_5": String(localized: "Add 5 friends.", bundle: .module),
+        "convoy_3": String(localized: "Drive in 3 convoys.", bundle: .module),
+        "listing_1": String(localized: "List something in the market.", bundle: .module),
+        "showdown_50": String(localized: "Judge 50 Showdown pairs.", bundle: .module),
+        "build_25": String(localized: "Log 25 timeline entries.", bundle: .module),
+        "venue_5": String(localized: "Add 5 venue notes.", bundle: .module),
+        "reports_1": String(localized: "Post your first report.", bundle: .module),
+        "meets_1": String(localized: "Go to a meet.", bundle: .module),
+        "convoy_1": String(localized: "Drive in a convoy.", bundle: .module),
+        "spots_5": String(localized: "Spot 5 models.", bundle: .module),
+        "strip_1": String(localized: "Run the strip once.", bundle: .module),
+        "roads_1": String(localized: "Rate a road.", bundle: .module),
+        "posts_5": String(localized: "Post 5 videos.", bundle: .module),
     ]
 
     var body: some View {
@@ -205,7 +212,7 @@ struct MarkerPicker: View {
     }
 
     private func unlocked(_ name: String) -> Bool {
-        guard let u = Self.unlocks[name] else { return true }
+        guard let u = Unlock.byName[name] else { return true }
         return progress.first { $0.key == u.key }?.earnedAt != nil
     }
 
@@ -227,9 +234,9 @@ struct MarkerPicker: View {
                         requirement = String(localized: "Couldn't change your marker. Check your connection and try again.", bundle: .module)
                     }
                 }
-            } else if let u = Self.unlocks[name] {
-                let p = progress.first { $0.key == u.key }
-                requirement = p.map { String(localized: "\(u.text) You're at \($0.current).", bundle: .module) } ?? u.text
+            } else if let key = Unlock.byName[name]?.key, let text = Self.requirements[key] {
+                let p = progress.first { $0.key == key }
+                requirement = p.map { String(localized: "\(text) You're at \($0.current).", bundle: .module) } ?? text
             }
         } label: {
             VStack(spacing: Space.s4) {

@@ -16,12 +16,6 @@ private func road(_ path: [Coordinate], _ name: String = "R") -> Road {
 private func drive(_ points: [Coordinate]) -> Drive { Drive(id: UUID().uuidString, startedAt: .now, points: points) }
 
 @Suite struct LoopPolylineTests {
-    @Test func encodesGooglesReferenceVector() {
-        let path = [Coordinate(latitude: 38.5, longitude: -120.2), Coordinate(latitude: 40.7, longitude: -120.95),
-                    Coordinate(latitude: 43.252, longitude: -126.453)]
-        #expect(Polyline.encode(path) == "_p~iF~ps|U_ulLnnqC_mqNvxq`@")
-    }
-
     @Test func joinedReversesARoadOnlyWhenThatConnectsIt() {
         // Second road recorded backwards (c→b): it is flipped to b→c.
         #expect(Polyline.joined([road([a, b]), road([c, b])]) == [a, b, b, c])

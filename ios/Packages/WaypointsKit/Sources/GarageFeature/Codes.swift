@@ -105,21 +105,12 @@ struct ScanSheet: View {
 
 // MARK: ICN-7 earned icons
 
-/// Achievement key → the vehicle silhouette it unlocks (plan 9.8; ProgressFeature holds the full
-/// table including trails, which a profile does not show).
+/// The vehicle silhouettes a profile shows (plan 9.8); trails are not shown on a profile.
 enum EarnedIcons {
-    static let vehicle: [String: String] = [
-        "first_meet": "lowrider", "host_3": "safety_car", "reports_10": "rally", "reports_50": "lifted_truck",
-        "spots_25": "shooting_brake", "spots_100": "woody_wagon", "roads_5": "targa", "build_10": "restomod",
-        "showdown_top10": "wide_body", "convoy_lead": "flatbed", "strip_12s": "drift", "strip_10s": "time_attack",
-        "teams_join": "dually", "meets_5": "fastback_classic", "friends_5": "microcar", "convoy_3": "van_camper",
-        "listing_1": "ute", "showdown_50": "gt_wing_hatch", "build_25": "rat_rod", "venue_5": "box_truck",
-    ]
-
     /// Earned silhouettes, oldest first, without duplicates.
     static func names(_ achievements: [Achievement]) -> [String] {
         var seen = Set<String>()
-        return achievements.sorted { $0.earnedAt < $1.earnedAt }.compactMap { vehicle[$0.key] }.filter { seen.insert($0).inserted }
+        return achievements.sorted { $0.earnedAt < $1.earnedAt }.compactMap { Unlock.byKey[$0.key].flatMap { $0.trail ? nil : $0.name } }.filter { seen.insert($0).inserted }
     }
 }
 

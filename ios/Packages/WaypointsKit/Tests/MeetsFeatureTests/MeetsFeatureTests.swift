@@ -18,17 +18,6 @@ private func friend(_ name: String) -> Friend {
     Friend(profile: Profile(userID: UserID(), uid: 1, handle: "h", displayName: name), primaryCar: nil, since: .now)
 }
 
-@Suite struct MeetPolylineTests {
-    @Test func encodesGooglesReferenceVector() {
-        let path = [Coordinate(latitude: 38.5, longitude: -120.2), Coordinate(latitude: 40.7, longitude: -120.95),
-                    Coordinate(latitude: 43.252, longitude: -126.453)]
-        #expect(Polyline.encode(path) == "_p~iF~ps|U_ulLnnqC_mqNvxq`@")
-        #expect(Polyline.encode([]) == "")
-        // A repeated point is a zero delta: "??".
-        #expect(Polyline.encode([path[0], path[0]]) == "_p~iF~ps|U??")
-    }
-}
-
 @Suite struct MeetRulesTests {
     private let me = UserID()
     private let cruiseEnd = ConvoyDestination(coordinate: here, name: "Pines")

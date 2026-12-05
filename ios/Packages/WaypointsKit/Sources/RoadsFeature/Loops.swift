@@ -6,9 +6,8 @@ import UIKit
 // MARK: ROAD-6 Loops
 // Saved roads grouped in order under a name. Lengths only: no speed, time, or ranking.
 
-/// Google encoded polyline, precision 5: the convoy route format (`ConvoyState.routePolyline`),
-/// the same one a cruise's saved road is sent in (MEET-13).
-enum Polyline {
+/// How a loop becomes one convoy route (`Polyline` is the wire format, in Core).
+extension Polyline {
     /// Keeps a long loop under the gateway's route cap.
     static let maxPoints = 4000
 
@@ -34,27 +33,6 @@ enum Polyline {
         let path = joined(roads)
         let every = max(1, (path.count + maxPoints - 1) / maxPoints)
         return path.enumerated().filter { $0.offset % every == 0 || $0.offset == path.count - 1 }.map(\.element)
-    }
-
-    static func encode(_ path: [Coordinate]) -> String {
-        var out = ""
-        var lastLat = 0, lastLng = 0
-        for c in path {
-            let lat = Int((c.latitude * 1e5).rounded()), lng = Int((c.longitude * 1e5).rounded())
-            append(lat - lastLat, to: &out)
-            append(lng - lastLng, to: &out)
-            lastLat = lat; lastLng = lng
-        }
-        return out
-    }
-
-    private static func append(_ delta: Int, to out: inout String) {
-        var v = delta < 0 ? ~(delta << 1) : delta << 1
-        while v >= 0x20 {
-            out.unicodeScalars.append(Unicode.Scalar(UInt8((0x20 | (v & 0x1f)) + 63)))
-            v >>= 5
-        }
-        out.unicodeScalars.append(Unicode.Scalar(UInt8(v + 63)))
     }
 }
 

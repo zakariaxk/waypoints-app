@@ -87,19 +87,11 @@ struct BenchPicker: View {
         }
     }
 
+    /// The simulator's switch rules; what the mod needs and this car can take comes on with it.
     private func toggle(_ m: Mod) {
-        if chosen.contains(m.id) {
-            chosen.remove(m.id)
-            return
-        }
-        chosen.subtract(m.conflicts)
-        for other in chosen.compactMap(ModCatalog.mod)
-        where other.conflicts.contains(m.id) || (m.category == .forcedInduction && other.category == .forcedInduction) {
-            chosen.remove(other.id)
-        }
-        chosen.insert(m.id)
-        let tuned = chosen.compactMap(ModCatalog.mod).contains { $0.category == .tune }
-        for r in m.requires where ModCatalog.mod(r)?.category != .tune || !tuned { chosen.insert(r) }
+        chosen = ModCatalog.toggling(m, in: chosen)
+        guard chosen.contains(m.id) else { return }
+        for r in ModCatalog.missing(for: m, in: chosen, available: available) { chosen = ModCatalog.switchingOn(r, in: chosen) }
     }
 
     private func choose(_ new: NewCar) async {

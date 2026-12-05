@@ -1,3 +1,4 @@
+import Core
 import DesignSystem
 import Testing
 @testable import ProgressFeature
@@ -26,12 +27,9 @@ import Testing
         #expect(ProgressFeature.announce(earned: ["host_3"], seenRaw: raw).key == nil)
     }
 
-    @Test func unlocksCoverTheEarnedSetOnce() {
-        let names = ProgressFeature.unlocks.values.map(\.name)
-        #expect(Set(names).count == names.count)
-        #expect(Set(names) == Set(MapIconSet.earnedVehicles + MapIconSet.trails.filter { $0 != "none" }))
-        for u in ProgressFeature.unlocks.values {
-            #expect(u.trail == MapIconSet.trails.contains(u.name))
-        }
+    @Test func unlockTableMatchesTheIconSet() {
+        // Core cannot see DesignSystem, so the drift check against the drawn icons lives here.
+        #expect(Set(Unlock.all.filter { !$0.trail }.map(\.name)) == Set(MapIconSet.earnedVehicles))
+        #expect(Set(Unlock.all.filter(\.trail).map(\.name)) == Set(MapIconSet.trails.filter { $0 != "none" }))
     }
 }

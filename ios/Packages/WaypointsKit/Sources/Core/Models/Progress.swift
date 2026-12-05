@@ -42,3 +42,28 @@ public struct RaceResult: Identifiable, Hashable, Sendable, Codable {
         self.createdAt = createdAt; self.modelVersion = modelVersion
     }
 }
+
+/// What one achievement key unlocks (plan 9.8): a vehicle marker icon or a marker trail.
+public struct Unlock: Hashable, Sendable {
+    public let key: String
+    /// The `MapIconSet` silhouette or trail name.
+    public let name: String
+    public let trail: Bool
+}
+
+public extension Unlock {
+    /// Every unlock, one per achievement key. Participation only, never road speed (plan 9.8).
+    static let all: [Unlock] = [
+        ("first_meet", "lowrider"), ("host_3", "safety_car"), ("reports_10", "rally"), ("reports_50", "lifted_truck"),
+        ("spots_25", "shooting_brake"), ("spots_100", "woody_wagon"), ("roads_5", "targa"), ("build_10", "restomod"),
+        ("showdown_top10", "wide_body"), ("convoy_lead", "flatbed"), ("strip_12s", "drift"), ("strip_10s", "time_attack"),
+        ("teams_join", "dually"), ("meets_5", "fastback_classic"), ("friends_5", "microcar"), ("convoy_3", "van_camper"),
+        ("listing_1", "ute"), ("showdown_50", "gt_wing_hatch"), ("build_25", "rat_rod"), ("venue_5", "box_truck"),
+    ].map { Unlock(key: $0.0, name: $0.1, trail: false) } + [
+        ("reports_1", "dash"), ("meets_1", "double"), ("convoy_1", "chevrons"), ("spots_5", "dots"),
+        ("strip_1", "checker"), ("roads_1", "tread"), ("posts_5", "comet"),
+    ].map { Unlock(key: $0.0, name: $0.1, trail: true) }
+
+    static let byKey = Dictionary(uniqueKeysWithValues: all.map { ($0.key, $0) })
+    static let byName = Dictionary(uniqueKeysWithValues: all.map { ($0.name, $0) })
+}

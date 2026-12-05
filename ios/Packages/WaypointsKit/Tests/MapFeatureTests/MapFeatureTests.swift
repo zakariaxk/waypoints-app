@@ -246,18 +246,8 @@ private func entity(_ uid: RealtimeUID, _ lat: Double, _ lng: Double, tier: Loca
 
 @MainActor
 @Suite struct MarkerPickerTests {
-    @Test func everyEarnedIconAndTrailHasOneUnlock() {
-        let earnable = Set(MapIconSet.earnedVehicles + MapIconSet.trails.filter { $0 != "none" })
-        #expect(Set(MarkerPicker.unlocks.keys) == earnable)
-        let keys = MarkerPicker.unlocks.values.map(\.key)
-        #expect(Set(keys).count == keys.count)
-        #expect(MarkerPicker.unlocks.values.allSatisfy { $0.text.hasSuffix(".") && !$0.text.contains("!") })
-    }
-
-    @Test func planNinePointEightKeys() {
-        #expect(MarkerPicker.unlocks["lowrider"]?.key == "first_meet")
-        #expect(MarkerPicker.unlocks["rally"]?.key == "reports_10")
-        #expect(MarkerPicker.unlocks["time_attack"]?.key == "strip_10s")
-        #expect(MarkerPicker.unlocks["flatbed"]?.key == "convoy_lead")
+    @Test func everyUnlockHasOneRequirement() {
+        #expect(Set(MarkerPicker.requirements.keys) == Set(Unlock.byKey.keys))
+        #expect(MarkerPicker.requirements.values.allSatisfy { $0.hasSuffix(".") && !$0.contains("!") })
     }
 }

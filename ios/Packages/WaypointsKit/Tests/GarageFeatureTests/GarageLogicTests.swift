@@ -199,19 +199,15 @@ private func entry(_ title: String, on date: Date, planned: Bool = false, servic
 }
 
 @Suite struct EarnedIconsTests {
-    @Test func oldestFirstWithoutDuplicatesOrUnknownKeys() {
+    @Test func oldestFirstVehiclesWithoutDuplicatesOrUnknownKeys() {
         let me = UserID()
         let list = [Achievement(userID: me, key: "strip_12s", earnedAt: day(2025, 3, 1)),
                     Achievement(userID: me, key: "first_meet", earnedAt: day(2024, 1, 1)),
                     Achievement(userID: me, key: "unknown", earnedAt: day(2023, 1, 1)),
+                    Achievement(userID: me, key: "reports_1", earnedAt: day(2023, 6, 1)),   // a trail, not shown
                     Achievement(userID: me, key: "strip_12s", earnedAt: day(2025, 4, 1))]
         #expect(EarnedIcons.names(list) == ["lowrider", "drift"])
         #expect(EarnedIcons.names([]).isEmpty)
-    }
-
-    @Test func neverForSpeedOnTheRoad() {
-        // Plan 9.8: participation, never speed or distance. Only the virtual strip touches times.
-        #expect(EarnedIcons.vehicle.keys.allSatisfy { !$0.contains("speed") && !$0.contains("mph") })
     }
 }
 

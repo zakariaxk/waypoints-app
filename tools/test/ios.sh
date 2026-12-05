@@ -26,6 +26,8 @@ failed=()
 for bundle in "$PRODUCTS"/*Tests.xctest; do
   name=$(basename "$bundle" .xctest)
   [ -n "${ONLY:-}" ] && [ "$name" != "$ONLY" ] && continue
+  # A bundle whose Tests folder was deleted lingers in DerivedData; skip it.
+  [ -d "ios/Packages/WaypointsKit/Tests/$name" ] || continue
   log=".build/results/$name.log"
   status=0
   xcrun simctl spawn "$SIMULATOR" "$PLATFORM/Library/Xcode/Agents/xctest" "$bundle" >"$log" 2>&1 || status=$?

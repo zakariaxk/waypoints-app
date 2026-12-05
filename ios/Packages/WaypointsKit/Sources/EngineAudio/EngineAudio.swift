@@ -1,5 +1,6 @@
 import AVFoundation
 import Core
+import PerformanceModel
 import Synchronization
 
 // Procedural engine sound (plan 11.3): firing pulses on the engine's real firing intervals,
@@ -87,6 +88,30 @@ public struct SoundProfile: Sendable, Hashable {
         self.layout = layout; self.redline = redline; self.gainDb = gainDb; self.cutoffScale = cutoffScale
         self.resonator = resonator; self.brightness = brightness; self.reflection = reflection; self.crackle = crackle
         self.whine = whine; self.whistle = whistle
+    }
+}
+
+public extension SoundProfile {
+    /// The synthesizer profile for a spec (already `modified` by its mods) and those mods:
+    /// the one recipe the simulator, the Strip, and the drive share (GME-4).
+    static func from(_ spec: VehicleSpec, mods: [Mod]) -> SoundProfile {
+        var p = SoundProfile(layout: .from(cylinders: spec.cylinders, flat: spec.layout == .flat,
+                                           crossPlane: spec.crankPlane == .cross, rotary: spec.layout == .rotary),
+                             redline: spec.redline, whistle: spec.aspiration == .turbo || spec.aspiration == .twinCharged)
+        if spec.aspiration == .supercharged { p.whine = true }
+        for m in mods {
+            let s = m.sound
+            p.gainDb += s.gainDb
+            p.cutoffScale *= s.cutoffScale
+            p.brightness += s.brightness
+            p.reflection += s.reflection
+            if s.removesResonator { p.resonator = false }
+            p.crackle = p.crackle || s.crackle
+            p.whine = p.whine || s.whine
+            p.whistle = (p.whistle || s.whistle) && !s.whine
+        }
+        p.gainDb = min(p.gainDb, 14)
+        return p
     }
 }
 

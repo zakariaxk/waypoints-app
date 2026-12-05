@@ -3,8 +3,6 @@
 // gearing; the exhaust is EngineAudio's synth under the car's mod SoundDelta.
 import Core
 import DesignSystem
-import EngineAudio
-import PerformanceModel
 import SwiftUI
 import VehicleCatalog
 
@@ -42,27 +40,3 @@ private struct DebugDrive: View {
     }
 }
 #endif
-
-extension SoundProfile {
-    /// The synthesizer profile for a spec with mods — same recipe as ModSim's (features cannot
-    /// share code; keep the two copies in step).
-    static func drive(_ spec: VehicleSpec, mods: [Mod]) -> SoundProfile {
-        var p = SoundProfile(layout: .from(cylinders: spec.cylinders, flat: spec.layout == .flat,
-                                           crossPlane: spec.crankPlane == .cross, rotary: spec.layout == .rotary),
-                             redline: spec.redline, whistle: spec.aspiration == .turbo || spec.aspiration == .twinCharged)
-        if spec.aspiration == .supercharged { p.whine = true }
-        for m in mods {
-            let s = m.sound
-            p.gainDb += s.gainDb
-            p.cutoffScale *= s.cutoffScale
-            p.brightness += s.brightness
-            p.reflection += s.reflection
-            if s.removesResonator { p.resonator = false }
-            p.crackle = p.crackle || s.crackle
-            p.whine = p.whine || s.whine
-            p.whistle = (p.whistle || s.whistle) && !s.whine
-        }
-        p.gainDb = min(p.gainDb, 14)
-        return p
-    }
-}

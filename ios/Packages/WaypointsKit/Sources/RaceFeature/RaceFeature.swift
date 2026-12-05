@@ -354,8 +354,7 @@ final class RaceModel {
             them = RunState(spec: s, launchRpm: min(s.redline * 0.55, 4500))
             themLaunchTick = 60 + Int.random(in: 0...20)
         }
-        synth.apply(SoundProfile(layout: .from(cylinders: mine.cylinders, flat: mine.layout == .flat, crossPlane: mine.crankPlane == .cross,
-                                               rotary: mine.layout == .rotary), redline: mine.redline))
+        synth.apply(.from(mine, mods: mods))
     }
 
     func start() {

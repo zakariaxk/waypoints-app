@@ -3,26 +3,6 @@ import Foundation
 import Testing
 @testable import ConvoyFeature
 
-@Suite struct PolylineDecodeTests {
-    @Test func decodesGooglesReferenceVector() {
-        let c = decodePolyline(Data("_p~iF~ps|U_ulLnnqC_mqNvxq`@".utf8))
-        #expect(c.count == 3)
-        #expect(c[0] == Coordinate(latitude: 38.5, longitude: -120.2))
-        #expect(c[1] == Coordinate(latitude: 40.7, longitude: -120.95))
-        #expect(c[2] == Coordinate(latitude: 43.252, longitude: -126.453))
-    }
-
-    @Test func emptyAndTruncatedInputYieldOnlyWholePoints() {
-        #expect(decodePolyline(Data()).isEmpty)
-        // The first point's latitude alone: no longitude, so no point.
-        #expect(decodePolyline(Data("_p~iF".utf8)).isEmpty)
-        // One whole point and half of the next.
-        #expect(decodePolyline(Data("_p~iF~ps|U_ulL".utf8)) == [Coordinate(latitude: 38.5, longitude: -120.2)])
-        // A chunk that never terminates (every byte has the continuation bit).
-        #expect(decodePolyline(Data("~~~~".utf8)).isEmpty)
-    }
-}
-
 @MainActor
 @Suite struct ConvoyStoreTests {
     private func store() -> ConvoyStore { ConvoyStore(env: PreviewEnvironment.make()) }

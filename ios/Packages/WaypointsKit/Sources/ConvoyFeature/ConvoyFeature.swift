@@ -341,7 +341,7 @@ struct ConvoyLayer: MapLayerProvider {
                     let data = store.state?.routePolyline ?? Data()
                     if data != last {
                         last = data
-                        let coordinates = decodePolyline(data)
+                        let coordinates = Polyline.decode(data)
                         c.yield(coordinates.count > 1 ? [MapPath(id: "route", coordinates: coordinates, tint: .sodium)] : [])
                     }
                     try? await Task.sleep(for: .seconds(1))
@@ -357,31 +357,6 @@ struct ConvoyLayer: MapLayerProvider {
             PrimaryButton("Directions") { store.env.router.open(.navigate(to: item.coordinate, name: item.title)) }
         }.padding(.horizontal, Space.margin))
     }
-}
-
-/// Google encoded polyline, precision 5 — the shape a shared convoy route arrives as (MEET-13).
-func decodePolyline(_ data: Data) -> [Coordinate] {
-    let bytes = [UInt8](data)
-    var out: [Coordinate] = []
-    var lat = 0, lng = 0, i = 0
-    func chunk() -> Int? {
-        var shift = 0, result = 0
-        while i < bytes.count {
-            let b = Int(bytes[i]) - 63
-            i += 1
-            result |= (b & 0x1f) << shift
-            shift += 5
-            if b < 0x20 { return result }
-        }
-        return nil
-    }
-    while i < bytes.count {
-        guard let dLat = chunk(), let dLng = chunk() else { break }
-        lat += (dLat & 1) != 0 ? ~(dLat >> 1) : (dLat >> 1)
-        lng += (dLng & 1) != 0 ? ~(dLng >> 1) : (dLng >> 1)
-        out.append(Coordinate(latitude: Double(lat) / 1e5, longitude: Double(lng) / 1e5))
-    }
-    return out
 }
 
 struct ConvoySection: MapSheetSection {

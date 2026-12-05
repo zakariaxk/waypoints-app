@@ -41,15 +41,12 @@ struct BuildCost: Equatable {
 }
 
 enum ModLink {
-    /// G5: linking a mod puts it on the car (so the simulator reflects it), replacing what it
-    /// conflicts with and any other forced-induction system.
+    /// G5: linking a mod puts it on the car (so the simulator reflects it) by the catalog's
+    /// switch rules, keeping the car's order and adding it at the end.
     static func adding(_ id: String, to mods: [String]) -> [String] {
         guard let mod = ModCatalog.mod(id), !mods.contains(id) else { return mods }
-        return mods.filter { other in
-            guard let o = ModCatalog.mod(other) else { return true }
-            return !(mod.conflicts.contains(other) || o.conflicts.contains(id)
-                     || (mod.category == .forcedInduction && o.category == .forcedInduction))
-        } + [id]
+        let kept = ModCatalog.switchingOn(mod, in: Set(mods))
+        return mods.filter(kept.contains) + [id]
     }
 }
 

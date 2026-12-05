@@ -338,32 +338,6 @@ extension MeetFormat {
     }
 }
 
-// MARK: MEET-13 road route
-
-/// Google encoded polyline, precision 5: the convoy route format (`ConvoyState.routePolyline`).
-enum Polyline {
-    static func encode(_ path: [Coordinate]) -> String {
-        var out = ""
-        var lastLat = 0, lastLng = 0
-        for c in path {
-            let lat = Int((c.latitude * 1e5).rounded()), lng = Int((c.longitude * 1e5).rounded())
-            append(lat - lastLat, to: &out)
-            append(lng - lastLng, to: &out)
-            lastLat = lat; lastLng = lng
-        }
-        return out
-    }
-
-    private static func append(_ delta: Int, to out: inout String) {
-        var v = delta < 0 ? ~(delta << 1) : delta << 1
-        while v >= 0x20 {
-            out.unicodeScalars.append(Unicode.Scalar(UInt8((0x20 | (v & 0x1f)) + 63)))
-            v >>= 5
-        }
-        out.unicodeScalars.append(Unicode.Scalar(UInt8(v + 63)))
-    }
-}
-
 // MARK: MEET-17 discussion
 
 /// The meet's comment thread (`meet_comments`): anyone who can see the meet can

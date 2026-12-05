@@ -37,7 +37,7 @@ let infrastructure: [Target] = [
     // GRDB.swift (plan 4.4) is added here by W1-6 together with the catalog reader.
     .target(name: "VehicleCatalog", dependencies: ["Core", "DesignSystem"], resources: [.process("Resources/Localizable.xcstrings")]),
     .target(name: "PerformanceModel", dependencies: ["Core"]),
-    .target(name: "EngineAudio", dependencies: ["Core"]),
+    .target(name: "EngineAudio", dependencies: ["Core", "PerformanceModel"]),
     .target(name: "SafetyKit", dependencies: ["Core", "DesignSystem"], resources: [.process("Resources/Localizable.xcstrings")]),
 ]
 
