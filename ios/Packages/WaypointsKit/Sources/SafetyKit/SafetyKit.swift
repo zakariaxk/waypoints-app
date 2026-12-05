@@ -15,16 +15,18 @@ public enum SafetyKit {
 /// threats, not ordinary swearing (car people swear).
 enum WordList {
     static let blocked: Set<String> = [
-        "nigger", "nigga", "faggot", "fag", "retard", "kike", "spic", "chink", "tranny", "wetback",
-        "killyourself", "kys",
+        "nigger", "nigga", "faggot", "fag", "retard", "kike", "spic", "chink", "tranny", "wetback", "kys",
     ]
 
     static func check(_ text: String) -> TextCheck {
         let folded = text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
         let words = folded.split { !$0.isLetter }.map(String.init)
         if words.contains(where: blocked.contains) { return .blocked(reason: "language") }
-        let squashed = folded.filter(\.isLetter)
-        if squashed.contains("killyourself") { return .blocked(reason: "language") }
+        // Spacing and punctuation do not hide it ("kill your self", "k.i.l.l yourself"), but the
+        // run must start on a word, so "skill yourself" passes.
+        if words.indices.contains(where: { words[$0...].prefix(12).joined().hasPrefix("killyourself") }) {
+            return .blocked(reason: "language")
+        }
         return .ok
     }
 }
@@ -34,14 +36,16 @@ actor LiveSafetyService: SafetyService {
     private let anonKey: String
     private let auth: any AuthService
     private let profiles: any ProfileRepository
-    private let session = URLSession(configuration: .ephemeral)
+    private let session: URLSession
     private var blocked: Set<UserID> = []
     private var reported: Set<ContentRef> = []
     private var loaded = false
     private var owner: UserID?
     private var continuations: [UUID: AsyncStream<Set<UserID>>.Continuation] = [:]
 
-    init(config: AppConfig, auth: any AuthService, profiles: any ProfileRepository) {
+    init(config: AppConfig, auth: any AuthService, profiles: any ProfileRepository,
+         session: URLSession = URLSession(configuration: .ephemeral)) {
+        self.session = session
         rest = config.supabaseURL.appending(path: "rest/v1")
         anonKey = config.supabaseAnonKey
         self.auth = auth
@@ -139,10 +143,8 @@ actor LiveSafetyService: SafetyService {
         let me = try await me()
         try await load()
         let body = ["blocker_id": me.description, "blocked_id": user.description]
+        // The `blocks_cleanup` trigger ends the friendship and follows both ways.
         _ = try await request("POST", "blocks", body: try JSONEncoder().encode(body))
-        // Blocking ends any friendship either way.
-        _ = try? await request("DELETE", "friendships", query: [.init(name: "or", value:
-            "(and(requester_id.eq.\(me),addressee_id.eq.\(user)),and(requester_id.eq.\(user),addressee_id.eq.\(me)))")])
         blocked.insert(user)
         publish()
     }

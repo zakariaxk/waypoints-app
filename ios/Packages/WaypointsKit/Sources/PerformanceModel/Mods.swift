@@ -6,12 +6,12 @@ public enum ModCategory: String, Sendable, Hashable, CaseIterable, Codable {
 
     public var label: String {
         switch self {
-        case .intake: "INTAKE"
-        case .exhaust: "EXHAUST"
-        case .tune: "TUNE"
-        case .forcedInduction: "FORCED INDUCTION"
-        case .fuel: "FUEL"
-        case .weight: "WEIGHT"
+        case .intake: String(localized: "INTAKE", bundle: .module)
+        case .exhaust: String(localized: "EXHAUST", bundle: .module)
+        case .tune: String(localized: "TUNE", bundle: .module)
+        case .forcedInduction: String(localized: "FORCED INDUCTION", bundle: .module)
+        case .fuel: String(localized: "FUEL", bundle: .module)
+        case .weight: String(localized: "WEIGHT", bundle: .module)
         }
     }
 }
@@ -19,7 +19,13 @@ public enum ModCategory: String, Sendable, Hashable, CaseIterable, Codable {
 /// A = independent dyno ("measured"), B = manufacturer ("claimed"), C = rule of thumb ("typical").
 public enum Confidence: String, Sendable, Hashable, Codable {
     case a = "A", b = "B", c = "C"
-    public var label: String { switch self { case .a: "measured"; case .b: "claimed"; case .c: "typical" } }
+    public var label: String {
+        switch self {
+        case .a: String(localized: "measured", bundle: .module)
+        case .b: String(localized: "claimed", bundle: .module)
+        case .c: String(localized: "typical", bundle: .module)
+        }
+    }
 }
 
 /// How a mod changes the synthesized sound (plan 11.3).
@@ -69,7 +75,7 @@ public struct Mod: Sendable, Hashable, Identifiable {
 
     /// "+10 to +18 hp" on a given base power.
     public func rangeText(base: Double) -> String {
-        if let abs = absolute { return "\(Int(abs.hp)) hp" }
+        if let abs = absolute { return String(localized: "\(Int(abs.hp)) hp", bundle: .module) }
         if category == .weight {
             // Weight in the locale's unit (SET-3): "-25 lb" or "-11 kg". Pounds only
             // where the locale drives in miles; kilograms elsewhere.
@@ -79,7 +85,7 @@ public struct Mod: Sendable, Hashable, Identifiable {
                                             numberFormatStyle: .number.precision(.fractionLength(0))))
         }
         let lo = Int((base * hpGainPct.lowerBound / 100).rounded()), hi = Int((base * hpGainPct.upperBound / 100).rounded())
-        return lo == hi ? "+\(hi) hp" : "+\(lo) to +\(hi) hp"
+        return lo == hi ? String(localized: "+\(hi) hp", bundle: .module) : String(localized: "+\(lo) to +\(hi) hp", bundle: .module)
     }
 }
 

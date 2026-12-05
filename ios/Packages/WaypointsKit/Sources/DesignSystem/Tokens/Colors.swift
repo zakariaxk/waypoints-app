@@ -74,7 +74,7 @@ public extension Color {
     /// A paint color from a `#RRGGBB` or `RRGGBB` string; `nil` if it does not parse.
     init?(paintHex: String) {
         let digits = paintHex.hasPrefix("#") ? String(paintHex.dropFirst()) : paintHex
-        guard digits.count == 6, let value = UInt32(digits, radix: 16) else { return nil }
+        guard digits.count == 6, digits.allSatisfy(\.isHexDigit), let value = UInt32(digits, radix: 16) else { return nil }
         self.init(rgb: value)
     }
 }

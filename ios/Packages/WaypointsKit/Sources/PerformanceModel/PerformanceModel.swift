@@ -167,7 +167,6 @@ public func modified(_ spec: VehicleSpec, mods: [Mod], high: Bool) -> VehicleSpe
     if let abs = g.absolute {
         s.hpCrank = abs.hp
         s.torqueLbFt = abs.tq
-        if s.aspiration == .natural { s.aspiration = .supercharged }
     } else {
         s.hpCrank *= 1 + g.power
         s.torqueLbFt *= 1 + g.torque
@@ -368,8 +367,7 @@ public func estimate(base: VehicleSpec, mods: [Mod]) -> Estimate {
     let haleMph = 234 * pow(lo.hpCrank / lo.weightLb, 1.0 / 3)
     if abs(haleET - rLo.quarterET) / haleET > 0.12 { et = min(et.lowerBound, haleET)...max(et.upperBound, haleET) }
     if abs(haleMph - rLo.quarterMph) / haleMph > 0.12 { trap = min(trap.lowerBound, haleMph)...max(trap.upperBound, haleMph) }
-    let mid = modified(base, mods: mods, high: true)
-    var midSpec = mid
+    var midSpec = hi
     midSpec.hpCrank = (lo.hpCrank + hi.hpCrank) / 2
     midSpec.torqueLbFt = (lo.torqueLbFt + hi.torqueLbFt) / 2
     return Estimate(hp: lo.hpCrank...hi.hpCrank, torque: lo.torqueLbFt...hi.torqueLbFt,

@@ -23,6 +23,8 @@ enum CatalogUpdater {
         guard fm.fileExists(atPath: pending.path) else { return }
         _ = try? fm.replaceItemAt(live, withItemAt: pending)
         if !fm.fileExists(atPath: live.path) { try? fm.moveItem(at: pending, to: live) }
+        // A failed swap leaves the pending file for the next launch; the version moves only with it.
+        guard !fm.fileExists(atPath: pending.path) else { return }
         if let v = UserDefaults.standard.string(forKey: "catalog.pendingVersion") {
             UserDefaults.standard.set(v, forKey: versionKey)
         }
@@ -47,7 +49,9 @@ enum CatalogUpdater {
               let body = try? Data(contentsOf: tmp) else { return }
         let digest = SHA256.hash(data: body).map { String(format: "%02x", $0) }.joined()
         guard digest == m.sha256.lowercased() else { return }
-        let expanded = (try? (body as NSData).decompressed(using: .lzfse) as Data) ?? body
+        // The published file is always lzfse (tools/catalog); writing it undecoded would leave a
+        // catalog SQLite cannot open.
+        guard let expanded = try? (body as NSData).decompressed(using: .lzfse) as Data else { return }
         try? expanded.write(to: support.appending(path: "catalog.next.sqlite"), options: .atomic)
         UserDefaults.standard.set(m.version, forKey: "catalog.pendingVersion")
     }

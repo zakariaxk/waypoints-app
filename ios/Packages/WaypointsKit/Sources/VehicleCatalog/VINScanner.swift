@@ -40,13 +40,21 @@ struct VINScanner: UIViewControllerRepresentable {
             }
         }
 
-        /// A 17-character VIN: letters and digits, never I, O, or Q.
+        /// A 17-character VIN: letters and digits, never I, O, or Q. A whole word wins, so the
+        /// "VIN:" label on a door sticker is not glued onto the front; otherwise any 17-character
+        /// run of the text with spacing removed.
         static func vin(in text: String) -> String? {
-            let cleaned = text.uppercased().filter { $0.isLetter || $0.isNumber }
+            func valid(_ s: String) -> Bool {
+                s.count == 17 && !s.contains(where: { "IOQ".contains($0) }) && s.contains(where: \.isNumber)
+            }
+            let upper = text.uppercased()
+            let words = upper.split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }.map(String.init)
+            if let word = words.first(where: valid) { return word }
+            let cleaned = words.joined()
             guard cleaned.count >= 17 else { return nil }
             for start in 0...(cleaned.count - 17) {
                 let s = String(cleaned.dropFirst(start).prefix(17))
-                if !s.contains(where: { "IOQ".contains($0) }) && s.contains(where: \.isNumber) { return s }
+                if valid(s) { return s }
             }
             return nil
         }

@@ -21,22 +21,33 @@ actor SQLiteCatalog: VehicleCatalogService {
 
     init(url: URL) { self.url = url }
 
-    /// Expands the bundled snapshot once; returns nil when the app ships without one.
+    /// Expands the bundled snapshot on first run and again whenever an app update ships a
+    /// different one (otherwise the first install's catalog would stay forever); returns nil
+    /// when the app ships without one.
     static func installedURL() -> URL? {
         let fm = FileManager.default
         guard let support = try? fm.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
         else { return nil }
         let target = support.appending(path: "catalog.sqlite")
-        if fm.fileExists(atPath: target.path) { return target }
-        if let raw = Bundle.main.url(forResource: "catalog", withExtension: "sqlite") {
-            try? fm.copyItem(at: raw, to: target)
-        } else if let packed = Bundle.main.url(forResource: "catalog.sqlite", withExtension: "lzfse"),
-                  let data = try? Data(contentsOf: packed),
-                  let expanded = try? (data as NSData).decompressed(using: .lzfse) as Data {
-            try? expanded.write(to: target, options: .atomic)
+        guard let packed = Bundle.main.url(forResource: "catalog.sqlite", withExtension: "lzfse"),
+              let attrs = try? fm.attributesOfItem(atPath: packed.path) else {
+            return fm.fileExists(atPath: target.path) ? target : nil
+        }
+        let stamp = "\(attrs[.size] ?? 0)-\((attrs[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)"
+        let defaults = UserDefaults.standard
+        if fm.fileExists(atPath: target.path) && defaults.string(forKey: bundledKey) == stamp { return target }
+        if let data = try? Data(contentsOf: packed),
+           let expanded = try? (data as NSData).decompressed(using: .lzfse) as Data,
+           (try? expanded.write(to: target, options: .atomic)) != nil {
+            defaults.set(stamp, forKey: bundledKey)
+            // A downloaded catalog was replaced; let the next daily check fetch it again.
+            defaults.removeObject(forKey: CatalogUpdater.versionKey)
+            defaults.removeObject(forKey: CatalogUpdater.checkedKey)
         }
         return fm.fileExists(atPath: target.path) ? target : nil
     }
+
+    static let bundledKey = "catalog.bundledStamp"
 
     private func open() throws -> OpaquePointer {
         if let db { return db }

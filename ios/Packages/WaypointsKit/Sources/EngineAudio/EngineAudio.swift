@@ -18,20 +18,24 @@ public enum FiringLayout: String, Sendable, Hashable, CaseIterable {
         case .crossPlaneV8: [0, 90, 180, 270, 360, 450, 540, 630]
         case .flatPlaneV8: [0, 90, 180, 270, 360, 450, 540, 630]
         case .boxer4: [0, 180, 360, 540]
-        case .rotary: [0, 240, 480]
+        // Two rotors, each firing once per eccentric-shaft turn: four events per 720°.
+        case .rotary: [0, 180, 360, 540]
         }
     }
 
-    /// Bank of each firing, for the two pipes. Cross-plane V8 uses the 1-8-4-3-6-5-7-2 bank pattern.
+    /// Bank of each firing, for the two pipes. Cross-plane V8 uses Ford's 1-5-4-2-6-3-7-8 order
+    /// (cylinders 1–4 right, 5–8 left). Single-bank layouts feed both pipes.
     var banks: [Int] {
         switch self {
         case .crossPlaneV8: [0, 1, 0, 0, 1, 0, 1, 1]
         case .flatPlaneV8: [0, 1, 0, 1, 0, 1, 0, 1]
         case .v6: [0, 1, 0, 1, 0, 1]
-        case .boxer4: [0, 1, 0, 1]
-        default: angles.map { _ in 0 }
+        case .boxer4, .rotary: [0, 1, 0, 1]
+        case .inline4, .inline6: angles.map { _ in 0 }
         }
     }
+
+    var dualBank: Bool { banks.contains(1) }
 
     /// Unequal-length header delay offsets per firing, in degrees (the boxer rumble).
     var jitterDegrees: [Double] {
@@ -57,7 +61,8 @@ public enum FiringLayout: String, Sendable, Hashable, CaseIterable {
         if rotary { return .rotary }
         switch cylinders {
         case 8...: return crossPlane ? .crossPlaneV8 : .flatPlaneV8
-        case 6: return flat ? .boxer4 : .inline6
+        // A flat-6 fires evenly every 120° and alternates banks, which is the v6 table.
+        case 6: return flat ? .v6 : .inline6
         case 5: return .inline6
         default: return flat ? .boxer4 : .inline4
         }
@@ -110,6 +115,7 @@ final class RenderKernel: @unchecked Sendable {
     private let banks: UnsafeMutablePointer<Int>
     private let offsets: UnsafeMutablePointer<Double>
     private let counts: UnsafeMutablePointer<Int>
+    private let dual: UnsafeMutablePointer<Bool>
     private var writeIndex = 0
     private var crank = 0.0
     private var rpm = 900.0
@@ -130,16 +136,18 @@ final class RenderKernel: @unchecked Sendable {
         banks = .allocate(capacity: n); banks.initialize(repeating: 0, count: n)
         offsets = .allocate(capacity: n); offsets.initialize(repeating: 0, count: n)
         counts = .allocate(capacity: FiringLayout.allCases.count)
+        dual = .allocate(capacity: FiringLayout.allCases.count)
         for (li, layout) in FiringLayout.allCases.enumerated() {
             let a = layout.angles, b = layout.banks, o = layout.jitterDegrees
             counts[li] = a.count
+            dual[li] = layout.dualBank
             for i in 0..<a.count { angles[li * 16 + i] = a[i]; banks[li * 16 + i] = b[i]; offsets[li * 16 + i] = o[i] }
         }
     }
 
     deinit {
         delay.deallocate(); delay2.deallocate(); angles.deallocate(); banks.deallocate(); offsets.deallocate()
-        counts.deallocate()
+        counts.deallocate(); dual.deallocate()
     }
 
     @inline(__always) private func noise() -> Double {
@@ -147,9 +155,15 @@ final class RenderKernel: @unchecked Sendable {
         return Double(Int64(bitPattern: seed) >> 11) / Double(1 << 52)
     }
 
+    /// True when the crank moved from `before` to `after` (wrapping at 720°) past angle `a`.
+    @inline(__always) static func crossed(_ a: Double, before: Double, after: Double) -> Bool {
+        before <= after ? (a > before && a <= after) : (a > before || a <= after)
+    }
+
     func render(frames: Int, left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>?) {
         let base = layoutIndex.load(ordering: .relaxed) * 16
         let count = counts[base / 16]
+        let dualBank = dual[base / 16]
         let targetRpm = Double(bitPattern: rpmBits.load(ordering: .relaxed))
         let targetLoad = Double(bitPattern: loadBits.load(ordering: .relaxed))
         let gain = Double(bitPattern: gainBits.load(ordering: .relaxed))
@@ -171,8 +185,7 @@ final class RenderKernel: @unchecked Sendable {
             // Fire any cylinder whose angle was crossed.
             for i in 0..<count {
                 let a = angles[base + i] + offsets[base + i]
-                let crossed = before <= crank ? (a > before && a <= crank) : (a > before || a <= crank)
-                if crossed {
+                if Self.crossed(a, before: before, after: crank) {
                     let amp = (0.35 + 0.65 * load) * (1 + 0.03 * noise())
                     if banks[base + i] == 0 { age0 = 0; amp0 = amp } else { age1 = 0; amp1 = amp }
                 }
@@ -197,7 +210,7 @@ final class RenderKernel: @unchecked Sendable {
             let r = (0.25 + refl * 0.6)
             let read = (writeIndex - pipeLen + delayLength) % delayLength
             let y1 = x + r * Double(delay[read])
-            let y2 = (x2 == 0 && count < 6 ? x : x2) + r * Double(delay2[read])
+            let y2 = (dualBank ? x2 : x) + r * Double(delay2[read])
             delay[writeIndex] = Float(y1 * 0.98)
             delay2[writeIndex] = Float(y2 * 0.98)
             writeIndex = (writeIndex + 1) % delayLength
@@ -323,7 +336,7 @@ public final class EngineSynth {
     public func apply(_ p: SoundProfile) {
         profile = p
         guard let k = kernel else { return }
-        k.layoutIndex.store(FiringLayout.allCases.firstIndex(of: p.layout) ?? 0, ordering: .relaxed)
+        k.layoutIndex.store(FiringLayout.allCases.firstIndex(of: p.layout)!, ordering: .relaxed)
         k.gainBits.store(pow(10, p.gainDb / 20).bitPattern, ordering: .relaxed)
         k.cutoffBits.store((1400 * p.cutoffScale).bitPattern, ordering: .relaxed)
         k.brightBits.store(min(1, p.brightness).bitPattern, ordering: .relaxed)
