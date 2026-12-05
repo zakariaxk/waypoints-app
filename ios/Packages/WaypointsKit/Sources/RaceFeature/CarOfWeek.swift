@@ -56,7 +56,7 @@ struct CarOfWeekSection: View {
     var body: some View {
         Group {
             if let car = model.car {
-                SectionLabel("CAR OF THE WEEK")
+                SectionLabel("CAR OF THE WEEK", bundle: .module)
                 Button { showBoard = true } label: {
                     Row(Text(verbatim: car.fullLabel), subtitle: subtitle, trailing: { Disclosure() })
                 }
@@ -99,11 +99,11 @@ struct WeeklyBoardBody: View {
                             .typeStyle(.title).foregroundStyle(Color.chalk)
                         Text("Stock for everyone. A new car every Monday.", bundle: .module)
                             .typeStyle(.foot).foregroundStyle(Color.dust)
-                        Readout(Format.number((est.quarterET.lowerBound + est.quarterET.upperBound) / 2, fractionDigits: 1),
-                                unit: "s", label: "EST. ¼ MILE", token: .readoutL,
+                        Readout(Format.range(est.quarterET, fractionDigits: 1),
+                                unit: "s", label: "EST. ¼ MILE", bundle: .module, token: .readoutL,
                                 range: .init(low: est.quarterET.lowerBound, high: est.quarterET.upperBound,
                                              bounds: 8...18))
-                            .frame(maxWidth: Size.row * 3, alignment: .leading)
+                            .frame(maxWidth: Size.row * 5, alignment: .leading)
                             .padding(.top, Space.s8)
                     }
                     .padding(.horizontal, Space.margin)
@@ -117,7 +117,7 @@ struct WeeklyBoardBody: View {
                 } else {
                     runs
                     VStack(spacing: Space.s12) {
-                        PrimaryButton("Run it") { model.running = true }
+                        PrimaryButton("Run it", bundle: .module) { model.running = true }
                             .disabled(model.car == nil || model.spec == nil)
                     }
                     .padding(.horizontal, Space.margin)
@@ -143,7 +143,7 @@ struct WeeklyBoardBody: View {
                 .padding(.horizontal, Space.margin)
                 .padding(.top, Space.s24)
         } else {
-            SectionLabel("THIS WEEK")
+            SectionLabel("THIS WEEK", bundle: .module)
             ForEach(model.runs) { r in
                 let mine = r.userID == model.myID
                 Row(mine ? Text("You", bundle: .module) : Text(verbatim: r.displayName),

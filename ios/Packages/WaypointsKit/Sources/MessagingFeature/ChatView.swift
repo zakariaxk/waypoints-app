@@ -160,7 +160,7 @@ struct ChatView: View {
         .toolbar {
             if let team = model.teamID {
                 ToolbarItem(placement: .topBarTrailing) {
-                    IconButton("person.2", label: "Members") { model.env.router.open(.team(team)) }
+                    IconButton("person.2", label: "Members", bundle: .module) { model.env.router.open(.team(team)) }
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -297,14 +297,14 @@ struct ChatView: View {
             // `Field` always reserves its label line; an empty label collapses it, leaving the
             // field's own 8 pt gap as the composer's top padding.
             HStack(alignment: .bottom, spacing: Space.s8) {
-                IconButton(Symbol.photo, label: "Photo") { pickPhoto = true }
+                IconButton(Symbol.photo, label: "Photo", bundle: .module) { pickPhoto = true }
                     .disabled(model.offline)
                     .opacity(model.offline ? Opacity.inactive : 1)
                     .padding(.bottom, Space.s4)
-                Field("", text: $draft, prompt: placeholder, limit: 2000, axis: .vertical)
+                Field("", text: $draft, prompt: placeholder, bundle: .module, limit: 2000, axis: .vertical)
                     .accessibilityLabel(Text("Message", bundle: .module))
                     .disabled(model.offline)
-                IconButton(Symbol.send, label: "Send") {
+                IconButton(Symbol.send, label: "Send", bundle: .module) {
                     let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !text.isEmpty else { return }
                     draft = ""

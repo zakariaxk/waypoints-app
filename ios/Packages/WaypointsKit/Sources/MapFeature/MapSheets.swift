@@ -56,10 +56,10 @@ struct DriverPeek: View {
                  : String(localized: "updated \(Int(entity.staleness / 60)) min ago", bundle: .module)),
                  token: .readoutS).foregroundStyle(Color.dust)
             HStack(spacing: Space.s12) {
-                PrimaryButton("Directions") {
+                PrimaryButton("Directions", bundle: .module) {
                     model.env.router.open(.navigate(to: entity.coordinate, name: f.profile.displayName))
                 }
-                SecondaryButton("Message") {
+                SecondaryButton("Message", bundle: .module) {
                     Task {
                         do {
                             let thread = try await model.env.messages.openThread(with: f.profile.userID, listing: nil)
@@ -96,11 +96,11 @@ struct DriverPeek: View {
                     Text("Approximate location", bundle: .module).typeStyle(.sub).foregroundStyle(Color.dust)
                 }
             }
-            QuietButton("Why can't I see more?") { whyOpen.toggle() }
+            QuietButton("Why can't I see more?", bundle: .module) { whyOpen.toggle() }
             if whyOpen {
                 Text("Drivers who aren't your friends choose whether to show up at all, and when they do, only a half-mile area is shared. Your own setting works the same way.", bundle: .module)
                     .typeStyle(.sub).foregroundStyle(Color.dust)
-                QuietButton("Your privacy settings") { model.env.router.open(.settingsPrivacy) }
+                QuietButton("Your privacy settings", bundle: .module) { model.env.router.open(.settingsPrivacy) }
             }
         }
         .padding(.horizontal, Space.margin)
@@ -123,7 +123,7 @@ struct LayersSheet: View {
                         toggle(LocalizedStringKey(MapIconSet.title(provider.id)), provider.id)
                     }
                     toggle("Traffic", "traffic")
-                    SectionLabel("YOUR MARKER")
+                    SectionLabel("YOUR MARKER", bundle: .module)
                     Button(action: openMarkerPicker) {
                         Row(Text("Icon and trail", bundle: .module), leading: {
                             SilhouetteIcon(model.profile?.markerIcon ?? "coupe", paint: model.primaryCar?.paint ?? .dust)
@@ -138,7 +138,7 @@ struct LayersSheet: View {
     }
 
     private func toggle(_ title: LocalizedStringKey, _ key: String) -> some View {
-        Row(Text(title), trailing: {
+        Row(Text(title, bundle: .module), trailing: {
             Toggle("", isOn: Binding(get: { model.isOn(key) }, set: { model.layers[key] = $0 })).labelsHidden().tint(.sodium)
         })
     }
@@ -148,7 +148,8 @@ struct LayersSheet: View {
 
 struct MarkerPicker: View {
     let model: MapModel
-    @State private var tab = 0
+    /// 0 icons, 1 trails.
+    @State var tab = 0
     @State private var progress: [AchievementProgress] = []
     @State private var requirement: String?
     @State private var tick = 0
@@ -196,7 +197,7 @@ struct MarkerPicker: View {
                 if let requirement {
                     Text(verbatim: requirement).typeStyle(.sub).foregroundStyle(Color.sodium)
                 }
-                SegmentedSwitch(selection: $tab, options: [(0, "Icon"), (1, "Trail")])
+                SegmentedSwitch(selection: $tab, options: [(0, "Icon"), (1, "Trail")], bundle: .module)
                 ScrollView {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .top), count: 4), spacing: Space.s16) {
                         ForEach(tab == 0 ? MapGlyph.freeVehicles.map(\.name) + MapIconSet.earnedVehicles : MapIconSet.trails,
@@ -245,15 +246,14 @@ struct MarkerPicker: View {
                         SilhouetteIcon(name, paint: open ? (model.primaryCar?.paint ?? .chalk) : .curb)
                             .frame(width: Size.Marker.friend, height: Size.Marker.friend)
                     } else {
-                        Text(verbatim: MapIconSet.title(name)).typeStyle(.foot).foregroundStyle(open ? Color.chalk : Color.gravel)
-                            .frame(minHeight: Size.Marker.friend)
+                        TrailMark(name)
+                            .frame(width: Size.Marker.friend, height: Size.Marker.friend)
+                            .opacity(open ? 1 : Opacity.inactive)
                     }
                     if !open { Image(systemName: "lock.fill").imageScale(.small).foregroundStyle(Color.gravel).accessibilityHidden(true) }
                 }
-                if tab == 0 {
-                    Text(verbatim: MapIconSet.title(name)).typeStyle(.foot).foregroundStyle(Color.dust)
-                        .multilineTextAlignment(.center)
-                }
+                Text(verbatim: MapIconSet.title(name)).typeStyle(.foot).foregroundStyle(Color.dust)
+                    .multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity, minHeight: Size.row)
             .background((model.profile?.markerIcon == name || model.profile?.markerTrail == name) ? Color.sodiumDim : Color.clear,
@@ -362,7 +362,7 @@ struct SearchView: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if search.query.isEmpty {
                         if !recents.isEmpty {
-                            SectionLabel("Recent")
+                            SectionLabel("Recent", bundle: .module)
                             ForEach(recents.prefix(5), id: \.self) { r in
                                 Button { search.query = r } label: { Row(Text(verbatim: r)) }.buttonStyle(RowButtonStyle())
                             }
@@ -372,11 +372,11 @@ struct SearchView: View {
                         } else {
                             let tonight = SearchModel.tonight(upcoming)
                             if !tonight.isEmpty {
-                                SectionLabel("Meets tonight")
+                                SectionLabel("Meets tonight", bundle: .module)
                                 ForEach(tonight.prefix(3)) { meetRow($0) }
                             }
                             if !savedRoads.isEmpty {
-                                SectionLabel("Saved roads")
+                                SectionLabel("Saved roads", bundle: .module)
                                 ForEach(savedRoads.prefix(3)) { roadRow($0) }
                             }
                         }
@@ -393,7 +393,7 @@ struct SearchView: View {
                             .buttonStyle(RowButtonStyle())
                         }
                         if !search.people.isEmpty {
-                            SectionLabel("People")
+                            SectionLabel("People", bundle: .module)
                             ForEach(search.people) { p in
                                 Button {
                                     dismiss()
@@ -408,7 +408,7 @@ struct SearchView: View {
                         }
                         let meets = upcoming.filter { $0.title.localizedCaseInsensitiveContains(search.query) }
                         if !meets.isEmpty {
-                            SectionLabel("Meets")
+                            SectionLabel("Meets", bundle: .module)
                             ForEach(meets) { meetRow($0) }
                         }
                         if search.results.isEmpty && search.people.isEmpty && meets.isEmpty {
@@ -420,8 +420,8 @@ struct SearchView: View {
             .background(Color.asphalt.ignoresSafeArea())
             .safeAreaInset(edge: .top) {
                 HStack(alignment: .bottom, spacing: Space.s12) {
-                    Field("Search", text: $search.query, prompt: "Where to?").focused($focused)
-                    QuietButton("Cancel") { dismiss() }.frame(minHeight: Size.control)
+                    Field("Search", text: $search.query, prompt: "Where to?", bundle: .module).focused($focused)
+                    QuietButton("Cancel", bundle: .module) { dismiss() }.frame(minHeight: Size.control)
                 }
                 .padding(.horizontal, Space.margin)
                 .padding(.bottom, Space.s8)

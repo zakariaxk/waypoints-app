@@ -936,6 +936,17 @@
         }
       }
     },
+    "This shares your exact spot with the people you pick until you clear it. For an emergency, call emergency services.": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esto comparte tu ubicación exacta con las personas que elijas hasta que la borres. En una emergencia, llama a los servicios de emergencia."
+          }
+        }
+      }
+    },
     "Undo": {
       "extractionState": "manual",
       "localizations": {
@@ -987,6 +998,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ya tienes una solicitud enviada. Quítala antes de volver a pedir."
+          }
+        }
+      }
+    },
+    "You're inside a home zone. Home zones don't apply to a help request: the people you pick see this exact spot.": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estás dentro de una zona de casa. Las zonas de casa no se aplican a una solicitud de ayuda: las personas que elijas ven esta ubicación exacta."
           }
         }
       }

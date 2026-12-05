@@ -62,7 +62,7 @@ struct SimCard: View {
 
     private func cell(_ r: ClosedRange<Double>, _ label: LocalizedStringKey, digits: Int, unit: String) -> some View {
         VStack(alignment: .leading, spacing: Space.s2) {
-            Text(label).typeStyle(.label).foregroundStyle(Color.dust)
+            Text(label, bundle: .module).typeStyle(.label).foregroundStyle(Color.dust)
             Text(readout: Format.range(r, fractionDigits: digits), token: .readoutS)
                 .foregroundStyle(Color.chalk)
             Text(verbatim: unit).typeStyle(.readoutS).foregroundStyle(Color.dust)

@@ -39,7 +39,7 @@ public struct ReportSheet: View {
                             .typeStyle(.body).foregroundStyle(Color.chalk)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(Space.margin)
-                        PrimaryButton("Done") { dismiss() }.padding(.horizontal, Space.margin)
+                        PrimaryButton("Done", bundle: .module) { dismiss() }.padding(.horizontal, Space.margin)
                     } else {
                         ForEach(Self.reasons, id: \.0) { value, title in
                             Button {
@@ -55,7 +55,7 @@ public struct ReportSheet: View {
                             .buttonStyle(RowButtonStyle())
                             .accessibilityAddTraits(reason == value ? .isSelected : [])
                         }
-                        Field("Note", text: $note, prompt: "Optional", limit: 300)
+                        Field("Note", text: $note, prompt: "Optional", bundle: .module, limit: 300)
                             .padding(.horizontal, Space.margin).padding(.top, Space.s16)
                         if blockUser != nil {
                             Row(handle.map { Text("Also block @\($0)", bundle: .module) } ?? Text("Also block this person", bundle: .module), showsDivider: false, trailing: {
@@ -70,7 +70,7 @@ public struct ReportSheet: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !done {
                     VStack(spacing: Space.s8) {
-                        PrimaryButton("Send report", isLoading: sending) { send() }
+                        PrimaryButton("Send report", bundle: .module, isLoading: sending) { send() }
                             .disabled(reason == nil)
                         if let error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
                     }
@@ -144,7 +144,7 @@ public struct TermsGate: View {
             }
             Spacer()
             if let error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
-            PrimaryButton("Agree", isLoading: sending) {
+            PrimaryButton("Agree", bundle: .module, isLoading: sending) {
                 sending = true
                 error = nil
                 Task {

@@ -159,7 +159,7 @@ struct SpotFlow: View {
                         Text(verbatim: result).typeStyle(.display).foregroundStyle(Color.chalk)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    PrimaryButton("Done") { dismiss() }
+                    PrimaryButton("Done", bundle: .module) { dismiss() }
                     Spacer()
                 } else if let image {
                     GeometryReader { geo in
@@ -197,22 +197,22 @@ struct SpotFlow: View {
                         HStack {
                             Text(verbatim: picked.label).typeStyle(.bodyStrong).foregroundStyle(Color.chalk)
                             Spacer()
-                            QuietButton("Change") { picking = true }
+                            QuietButton("Change", bundle: .module) { picking = true }
                         }
-                        PrimaryButton("Add to collection", isLoading: saving || detecting) { save(picked) }
+                        PrimaryButton("Add to collection", bundle: .module, isLoading: saving || detecting) { save(picked) }
                     } else {
-                        PrimaryButton("What is it?", isLoading: detecting) { if !detecting { picking = true } }
+                        PrimaryButton("What is it?", bundle: .module, isLoading: detecting) { if !detecting { picking = true } }
                     }
                 } else {
                     Spacer()
-                    SecondaryButton("Take a photo") { showCamera = true }
-                    QuietButton("Choose from library") { pickLibrary = true }
+                    SecondaryButton("Take a photo", bundle: .module) { showCamera = true }
+                    QuietButton("Choose from library", bundle: .module) { pickLibrary = true }
                     Spacer()
                 }
             }
             .padding(Space.margin)
             .background(Color.asphalt.ignoresSafeArea())
-            .toolbar { ToolbarItem(placement: .topBarLeading) { QuietButton("Cancel") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .topBarLeading) { QuietButton("Cancel", bundle: .module) { dismiss() } } }
             .photosPicker(isPresented: $pickLibrary, selection: $item, matching: .images)
             .sheet(isPresented: $picking) {
                 NavigationStack {

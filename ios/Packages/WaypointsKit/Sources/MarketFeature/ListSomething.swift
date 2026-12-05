@@ -97,14 +97,14 @@ struct ListSomething: View {
                         Text("Drag to reorder. The first photo is the cover.", bundle: .module).typeStyle(.foot).foregroundStyle(Color.dust)
                     }
                     Text("What is it?", bundle: .module).typeStyle(.foot).foregroundStyle(Color.dust)
-                    SegmentedSwitch(selection: $kind, options: [(.part, "Part"), (.car, "Car"), (.wanted, "Wanted")])
-                    Field("Title", text: $title, prompt: kind == .wanted ? "What you're looking for" : nil, limit: 70)
-                    Field(kind == .wanted ? "Budget" : "Price", text: $price, prompt: "$").keyboardType(.numberPad)
+                    SegmentedSwitch(selection: $kind, options: [(.part, "Part"), (.car, "Car"), (.wanted, "Wanted")], bundle: .module)
+                    Field("Title", text: $title, prompt: kind == .wanted ? "What you're looking for" : nil, bundle: .module, limit: 70)
+                    Field(kind == .wanted ? "Budget" : "Price", text: $price, prompt: "$", bundle: .module).keyboardType(.numberPad)
                     if kind != .wanted {
                         HStack(spacing: Space.s8) {
-                            Chip("New", isSelected: condition == .new) { condition = .new }
-                            Chip("Used", isSelected: condition == .used) { condition = .used }
-                            Chip("For parts", isSelected: condition == .forParts) { condition = .forParts }
+                            Chip("New", bundle: .module, isSelected: condition == .new) { condition = .new }
+                            Chip("Used", bundle: .module, isSelected: condition == .used) { condition = .used }
+                            Chip("For parts", bundle: .module, isSelected: condition == .forParts) { condition = .forParts }
                         }
                     }
                     if kind != .car {
@@ -132,10 +132,10 @@ struct ListSomething: View {
                         .buttonStyle(RowButtonStyle())
                         .padding(.horizontal, -Space.margin)
                     }
-                    Field("Description", text: $description, limit: 1500, axis: .vertical)
-                    Field("Region", text: $region, prompt: "Like 'South Jersey'", limit: 40)
+                    Field("Description", text: $description, bundle: .module, limit: 1500, axis: .vertical)
+                    Field("Region", text: $region, prompt: "Like 'South Jersey'", bundle: .module, limit: 40)
                     if let error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
-                    PrimaryButton(editing == nil ? (kind == .wanted ? "Post it" : "List it") : "Save changes", isLoading: saving) { save() }
+                    PrimaryButton(editing == nil ? (kind == .wanted ? "Post it" : "List it") : "Save changes", bundle: .module, isLoading: saving) { save() }
                         .disabled(title.isEmpty || cents == nil || region.isEmpty)
                 }
                 .padding(Space.margin)
@@ -143,7 +143,7 @@ struct ListSomething: View {
             .background(Color.asphalt.ignoresSafeArea())
             .navigationTitle(editing == nil ? Text("List something", bundle: .module) : Text("Edit listing", bundle: .module))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarLeading) { QuietButton("Cancel") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .topBarLeading) { QuietButton("Cancel", bundle: .module) { dismiss() } } }
             .photosPicker(isPresented: $pick, selection: $items, maxSelectionCount: 8, matching: .images)
             .sheet(isPresented: $picking) {
                 NavigationStack {

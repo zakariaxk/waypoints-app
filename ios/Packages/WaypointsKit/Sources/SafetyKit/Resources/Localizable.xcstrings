@@ -12,6 +12,17 @@
         }
       }
     },
+    "Also block": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bloquear también"
+          }
+        }
+      }
+    },
     "Also block @%@": {
       "extractionState": "manual",
       "localizations": {

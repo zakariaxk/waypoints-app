@@ -196,8 +196,8 @@ struct DrivenShare: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s4) {
             if let share, share.total > 0 {
-                SectionLabel("DRIVEN MAP")
-                Readout("\(share.driven * 100 / share.total)", unit: "%", label: "OF RATED ROADS IN VIEW")
+                SectionLabel("DRIVEN MAP", bundle: .module)
+                Readout("\(share.driven * 100 / share.total)", unit: "%", label: "OF RATED ROADS IN VIEW", bundle: .module)
                     .padding(.horizontal, Space.margin)
                 Text("\(share.driven) of \(share.total) stretches of road here. Counted on this phone only.", bundle: .module)
                     .typeStyle(.foot).foregroundStyle(Color.dust).padding(.horizontal, Space.margin)
@@ -300,7 +300,7 @@ struct RoadDetail: View {
                     }
                 }
                 let len = Units.length(r.lengthMeters)
-                Readout(len.value, unit: len.unit, label: "LENGTH")
+                Readout(len.value, unit: len.unit, label: "LENGTH", bundle: .module)
                 bar("Surface", r.ratings.surface, count: r.ratings.count)
                 bar("Scenery", r.ratings.scenery, count: r.ratings.count)
                 bar("Traffic", r.ratings.traffic, count: r.ratings.count)
@@ -313,17 +313,17 @@ struct RoadDetail: View {
                         .typeStyle(.sub).foregroundStyle(Color.dust)
                 }
                 HStack(spacing: Space.s12) {
-                    PrimaryButton("Drive it") { if let start = r.path.first { env.router.open(.navigate(to: start, name: r.name)) } }
-                    SecondaryButton("Rate") { ratingOpen.toggle() }
+                    PrimaryButton("Drive it", bundle: .module) { if let start = r.path.first { env.router.open(.navigate(to: start, name: r.name)) } }
+                    SecondaryButton("Rate", bundle: .module) { ratingOpen.toggle() }
                     // FEED-12: shares the road as a post.
-                    SecondaryButton("Post it") { env.router.open(.compose(road: r.id)) }
+                    SecondaryButton("Post it", bundle: .module) { env.router.open(.compose(road: r.id)) }
                 }
                 // ROAD-9: adds this road to one of your loops, or starts a new one with it.
-                SecondaryButton("Add to a loop") { addingToLoop = true }
+                SecondaryButton("Add to a loop", bundle: .module) { addingToLoop = true }
                 if let error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
                 if ratingOpen {
                     RatingSteppers(rating: $rating)
-                    SecondaryButton("Save") {
+                    SecondaryButton("Save", bundle: .module) {
                         Task {
                             do {
                                 try await env.roads.rate(roadID, rating)
@@ -339,7 +339,7 @@ struct RoadDetail: View {
                 }
             } else if failed {
                 Text("Couldn't load this road.", bundle: .module).typeStyle(.body).foregroundStyle(Color.dust)
-                SecondaryButton("Try again") { Task { await load() } }
+                SecondaryButton("Try again", bundle: .module) { Task { await load() } }
             } else {
                 SkeletonRow()
             }
@@ -385,7 +385,7 @@ struct RoadDetail: View {
     private func bar(_ title: LocalizedStringKey, _ value: Double, count: Int) -> some View {
         VStack(alignment: .leading, spacing: Space.s4) {
             HStack {
-                Text(title).typeStyle(.sub).foregroundStyle(Color.chalk)
+                Text(title, bundle: .module).typeStyle(.sub).foregroundStyle(Color.chalk)
                 Spacer()
                 Text(readout: count == 0 ? String(localized: "No ratings", bundle: .module)
                      : "\(Format.number(value, fractionDigits: 1)) · \(count.formatted(.number))", token: .readoutS).foregroundStyle(Color.dust)
@@ -447,7 +447,7 @@ struct ParkedRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let d = drive, let end = d.points.last {
-                SectionLabel("PARKED")
+                SectionLabel("PARKED", bundle: .module)
                 Button { env.router.open(.navigate(to: end, name: place.isEmpty ? nil : place)) } label: {
                     Row(Text(verbatim: place.isEmpty ? String(localized: "Your last drive ended here", bundle: .module) : place),
                         subtitle: Text("Ended \((d.endedAt ?? d.startedAt).formatted(.relative(presentation: .named)))", bundle: .module),
@@ -484,7 +484,7 @@ struct DrivesView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !drives.isEmpty {
-                SectionLabel("YOUR DRIVES")
+                SectionLabel("YOUR DRIVES", bundle: .module)
                 ForEach(drives.prefix(5)) { d in
                     HStack(spacing: 0) {
                         Button { open = d } label: {
@@ -493,7 +493,7 @@ struct DrivesView: View {
                         }
                         .buttonStyle(RowButtonStyle())
                         // ROAD-12: share the drive as a card.
-                        IconButton(Symbol.share, label: "Share drive") { share(d) }
+                        IconButton(Symbol.share, label: "Share drive", bundle: .module) { share(d) }
                             .padding(.trailing, Space.margin)
                     }
                 }
@@ -562,14 +562,14 @@ struct SaveStretch: View {
                     Text("End", bundle: .module).typeStyle(.foot).foregroundStyle(Color.dust)
                     Slider(value: $to, in: min(1, from + 0.02)...1).tint(.sodium)
                         .accessibilityLabel(Text("End of the stretch", bundle: .module))
-                    Field("Name", text: $name, prompt: "Like 'Route 9 through the pines'", limit: 50)
+                    Field("Name", text: $name, prompt: "Like 'Route 9 through the pines'", bundle: .module, limit: 50)
                     RatingSteppers(rating: $rating)
                     if endsAtHome {
                         Text("A road can't start or end in one of your home zones. Move the handles.", bundle: .module)
                             .typeStyle(.foot).foregroundStyle(Color.brake)
                     }
                     if let error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
-                    PrimaryButton("Save road", isLoading: saving) {
+                    PrimaryButton("Save road", bundle: .module, isLoading: saving) {
                         guard !endsAtHome, !saving else { return }
                         saving = true
                         Task {
@@ -590,7 +590,7 @@ struct SaveStretch: View {
                         }
                     }
                     .disabled(name.isEmpty || stretch.count < 2 || endsAtHome)
-                    DestructiveButton("Delete this drive", confirmTitle: "Delete drive", consequence: "The trace is removed from this phone.") {
+                    DestructiveButton("Delete this drive", confirmTitle: "Delete drive", consequence: "The trace is removed from this phone.", bundle: .module) {
                         DriveRecorder.shared.delete(drive)
                         dismiss()
                     }

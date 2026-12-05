@@ -782,6 +782,17 @@
         }
       }
     },
+    "No friends out": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ningún amigo afuera"
+          }
+        }
+      }
+    },
     "Nothing found for '%@'.": {
       "extractionState": "manual",
       "localizations": {

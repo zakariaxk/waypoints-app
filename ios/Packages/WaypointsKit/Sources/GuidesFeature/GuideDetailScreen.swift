@@ -51,7 +51,7 @@ struct GuideDetailScreen: View {
         .toolbar {
             if guide != nil {
                 ToolbarItem(placement: .topBarTrailing) {
-                    IconButton(Symbol.share, label: "Share guide") { shareGuide() }
+                    IconButton(Symbol.share, label: "Share guide", bundle: .module) { shareGuide() }
                 }
             }
         }
@@ -75,28 +75,28 @@ struct GuideDetailScreen: View {
                 .typeStyle(.sub).foregroundStyle(Color.dust)
                 .padding(.horizontal, Space.margin).padding(.top, Space.s4)
             // KNW-8: one row per person; the same chip votes or unvotes.
-            Chip("Helpful · \(guide.votesCount)", isSelected: guide.votedByMe) { Task { await toggleVote(guide) } }
+            Chip("Helpful · \(guide.votesCount)", bundle: .module, isSelected: guide.votedByMe) { Task { await toggleVote(guide) } }
                 .padding(.horizontal, Space.margin).padding(.top, Space.s12)
 
             if !guide.parts.isEmpty {
-                SectionLabel("PARTS")
+                SectionLabel("PARTS", bundle: .module)
                 ForEach(Array(guide.parts.enumerated()), id: \.offset) { _, part in
                     Row(Text(verbatim: part.name),
                         subtitle: part.partNumber.map { Text(verbatim: $0) },
                         trailing: { Text(readout: GuideLogic.costLabel(part), token: .readoutS).foregroundStyle(Color.dust) })
                 }
                 // KNW-11: the whole parts list on the clipboard for a parts order.
-                QuietButton(copiedParts ? "Copied" : "Copy parts list") { copyParts(guide) }
+                QuietButton(copiedParts ? "Copied" : "Copy parts list", bundle: .module) { copyParts(guide) }
                     .disabled(copiedParts)
                     .padding(.horizontal, Space.margin)
             }
             if !guide.tools.isEmpty {
-                SectionLabel("TOOLS")
+                SectionLabel("TOOLS", bundle: .module)
                 ForEach(guide.tools, id: \.self) { tool in
                     Row(Text(verbatim: tool), showsDivider: false)
                 }
             }
-            SectionLabel("STEPS")
+            SectionLabel("STEPS", bundle: .module)
             ForEach(Array(guide.steps.enumerated()), id: \.offset) { index, step in
                 stepRow(guide, index, step)
             }
@@ -106,7 +106,7 @@ struct GuideDetailScreen: View {
                     Text("Logged to the build.", bundle: .module).typeStyle(.body).foregroundStyle(Color.go)
                         .padding(.horizontal, Space.margin).padding(.top, Space.s24)
                 } else {
-                    PrimaryButton("Add to build log", isLoading: logging) { logTapped(guide) }
+                    PrimaryButton("Add to build log", bundle: .module, isLoading: logging) { logTapped(guide) }
                         .padding(.horizontal, Space.margin).padding(.top, Space.s24)
                     if logFailed {
                         Text("Couldn't log it. Try again.", bundle: .module)
@@ -116,21 +116,21 @@ struct GuideDetailScreen: View {
                 }
             }
             if let tradeoffs = guide.tradeoffs {
-                SectionLabel("TRADEOFFS")
+                SectionLabel("TRADEOFFS", bundle: .module)
                 Text(verbatim: tradeoffs).typeStyle(.body).foregroundStyle(Color.dust)
                     .padding(.horizontal, Space.margin)
             }
             if let mistakes = guide.mistakes {
-                SectionLabel("COMMON MISTAKES")
+                SectionLabel("COMMON MISTAKES", bundle: .module)
                 Text(verbatim: mistakes).typeStyle(.body).foregroundStyle(Color.brake)
                     .padding(.horizontal, Space.margin)
             }
             // KNW-4: opens the simulator on the viewer's car; without a car there is nothing to simulate.
             if !guide.linkedModIDs.isEmpty, let carID, ctx.registry.canOpen(.modSim(carID)) {
-                SecondaryButton("Simulate this") { ctx.env.router.open(.modSim(carID)) }
+                SecondaryButton("Simulate this", bundle: .module) { ctx.env.router.open(.modSim(carID)) }
                     .padding(.horizontal, Space.margin).padding(.top, Space.s24)
             }
-            SectionLabel("SOURCES")
+            SectionLabel("SOURCES", bundle: .module)
             ForEach(guide.sources, id: \.self) { url in
                 Link(destination: url) {
                     Row(Text(verbatim: url.host ?? url.absoluteString), trailing: { Disclosure() })

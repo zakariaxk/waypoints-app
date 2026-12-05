@@ -6,6 +6,7 @@
   "map-no-location": {"open": "map/no-location", "expect": ["Location is off. You're not on the map.", "Turn on"]},
   "layers": {"expect": ["Layers", "Friends", "Drivers nearby", "Traffic", "YOUR MARKER", "Icon and trail"]},
   "marker-picker": {"expect": ["Your marker", "Icon", "Trail", "Coupe", "locked"]},
+  "marker-picker-trail": {"open": "marker-picker/trail", "expect": ["Your marker", "Trail", "Dash", "Chevrons", "Comet", "locked"], "absent": ["Coupe"]},
   "driver-peek": {"expect": ["Directions", "Message", "More"]},
   "search": {"expect": ["Search", "Cancel", "SAVED ROADS", "Quaker Bridge Road"]},
   "route": {"expect": ["Close", "Haddonfield train station lot"]},

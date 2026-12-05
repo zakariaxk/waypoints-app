@@ -736,7 +736,7 @@ struct RoutePreview: View {
             .mapStyle(.standard(emphasis: .muted))
             .ignoresSafeArea()
             .overlay(alignment: .topLeading) {
-                IconButton(Symbol.close, label: "Close", style: .overMap, action: close).padding(Space.margin)
+                IconButton(Symbol.close, label: "Close", bundle: .module, style: .overMap, action: close).padding(Space.margin)
             }
             sheet
         }
@@ -760,7 +760,7 @@ struct RoutePreview: View {
                 HStack {
                     Text("Via \(stop.name)", bundle: .module).typeStyle(.sub).foregroundStyle(Color.dust)
                     Spacer()
-                    QuietButton("Remove stop") { model.removeStop() }
+                    QuietButton("Remove stop", bundle: .module) { model.removeStop() }
                 }
             }
             if model.loading {
@@ -779,15 +779,15 @@ struct RoutePreview: View {
                     Text("No route avoids these. Apple Maps routing can't be steered around them.", bundle: .module)
                         .typeStyle(.foot).foregroundStyle(Color.dust)
                 }
-                PrimaryButton("Go") { model.start() }
+                PrimaryButton("Go", bundle: .module) { model.start() }
                 if model.stop == nil {
-                    QuietButton("Add a stop") { model.findStops(model.stopKind); addingStop = true }
+                    QuietButton("Add a stop", bundle: .module) { model.findStops(model.stopKind); addingStop = true }
                 }
                 if model.convoyID != nil {
                     if model.sharedWithConvoy {
                         Text("Shared with your convoy.", bundle: .module).typeStyle(.sub).foregroundStyle(Color.go)
                     } else {
-                        QuietButton("Share with convoy") { Task { await model.shareWithConvoy() } }
+                        QuietButton("Share with convoy", bundle: .module) { Task { await model.shareWithConvoy() } }
                     }
                     if model.shareFailed {
                         Text("Couldn't share the destination. Try again.", bundle: .module).typeStyle(.foot).foregroundStyle(Color.brake)
@@ -867,8 +867,8 @@ struct GuidanceView: View {
                         Text(verbatim: NavigationModel.kindName(p.kind)).typeStyle(.bodyStrong).foregroundStyle(Color.chalk)
                         Text("Still there?", bundle: .module).typeStyle(.body).foregroundStyle(Color.dust)
                         Spacer()
-                        QuietButton("Still there") { model.answerStillThere(true) }
-                        QuietButton("Gone") { model.answerStillThere(false) }
+                        QuietButton("Still there", bundle: .module) { model.answerStillThere(true) }
+                        QuietButton("Gone", bundle: .module) { model.answerStillThere(false) }
                     }
                     .padding(.horizontal, Space.s16)
                     .background(Color.tarmac, in: RoundedRectangle(cornerRadius: Radius.r12))
@@ -888,7 +888,7 @@ struct GuidanceView: View {
                     .accessibilityElement(children: .combine)
                     Spacer()
                     if !model.arrived {
-                        QuietButton(model.stop == nil ? "Add a stop" : "Remove stop") {
+                        QuietButton(model.stop == nil ? "Add a stop" : "Remove stop", bundle: .module) {
                             if model.stop == nil { model.findStops(model.stopKind); addingStop = true } else { model.removeStop() }
                         }
                         .padding(.horizontal, Space.s16)
@@ -967,9 +967,9 @@ struct GuidanceView: View {
             .accessibilityElement(children: .combine)
             Spacer()
             if model.etaSent == nil && !model.friends.isEmpty && !model.arrived && model.speed <= 8 / 3.6 {
-                IconButton(Symbol.share, label: "Share ETA") { sharingETA = true }
+                IconButton(Symbol.share, label: "Share ETA", bundle: .module) { sharingETA = true }
             }
-            IconButton(model.muted ? "speaker.slash" : Symbol.speaker, label: model.muted ? "Unmute" : "Mute") { model.muted.toggle() }
+            IconButton(model.muted ? "speaker.slash" : Symbol.speaker, label: model.muted ? "Unmute" : "Mute", bundle: .module) { model.muted.toggle() }
             Button(action: end) {
                 Text("End", bundle: .module)
                     .typeStyle(.bodyStrong).foregroundStyle(Color.brake)
@@ -1036,7 +1036,7 @@ struct ShareETASheet: View {
                     .typeStyle(.foot).foregroundStyle(Color.brake)
                     .padding(.horizontal, Space.margin)
                 }
-                PrimaryButton("Send", isLoading: model.sendingETA) {
+                PrimaryButton("Send", bundle: .module, isLoading: model.sendingETA) {
                     let users = Array(chosen)
                     Task {
                         await model.shareETA(with: users)

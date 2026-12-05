@@ -93,7 +93,7 @@ struct SettingsView: View {
 
     var body: some View {
         SettingsList(title: "Settings") {
-            SectionLabel("APP LANGUAGE")
+            SectionLabel("APP LANGUAGE", bundle: .module)
             Row(Text("Language", bundle: .module), trailing: {
                 Picker(selection: $language) {
                     Text("System", bundle: .module).tag("")

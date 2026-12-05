@@ -180,7 +180,7 @@ struct PostVideo: View {
                                 }
                             }
                         }
-                        SecondaryButton("Choose photos") { pickPhotos = true }
+                        SecondaryButton("Choose photos", bundle: .module) { pickPhotos = true }
                     } else if let poster {
                         Image(uiImage: poster).resizable().aspectRatio(9.0 / 16.0, contentMode: .fit)
                             .frame(maxHeight: Size.row * 6).clipShape(RoundedRectangle(cornerRadius: Radius.r12))
@@ -191,13 +191,13 @@ struct PostVideo: View {
                         if duration > 30 {
                             Text("Only the first 30 seconds are posted.", bundle: .module).typeStyle(.foot).foregroundStyle(Color.dust)
                         }
-                        SecondaryButton("Choose a video") { pick = true }
+                        SecondaryButton("Choose a video", bundle: .module) { pick = true }
                     } else {
-                        SecondaryButton("Choose a video") { pick = true }
-                        SecondaryButton("Choose photos") { pickPhotos = true }
+                        SecondaryButton("Choose a video", bundle: .module) { pick = true }
+                        SecondaryButton("Choose photos", bundle: .module) { pickPhotos = true }
                     }
                     if let error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
-                    Field("Caption", text: $caption, limit: FeedModel.captionLimit, axis: .vertical)
+                    Field("Caption", text: $caption, bundle: .module, limit: FeedModel.captionLimit, axis: .vertical)
                     Menu {
                         Button { car = nil } label: { Text("No car", bundle: .module) }
                         ForEach(cars) { c in Button { car = c.id } label: { Text(verbatim: c.shortLabel) } }
@@ -221,7 +221,7 @@ struct PostVideo: View {
                             Text(verbatim: roadName).typeStyle(.sub)
                         })
                     }
-                    PrimaryButton("Post") {
+                    PrimaryButton("Post", bundle: .module) {
                         if !photos.isEmpty {
                             let data = photos.compactMap { $0.jpegData(compressionQuality: 0.85) }
                             uploader.post(photos: data, caption: caption, car: car, meet: meet, road: road)
@@ -239,7 +239,7 @@ struct PostVideo: View {
             .background(Color.asphalt.ignoresSafeArea())
             .navigationTitle(Text("Post", bundle: .module))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarLeading) { QuietButton("Cancel") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .topBarLeading) { QuietButton("Cancel", bundle: .module) { dismiss() } } }
             .photosPicker(isPresented: $pick, selection: $item, matching: .videos)
             .photosPicker(isPresented: $pickPhotos, selection: $photoItems, maxSelectionCount: Post.maxPhotos,
                           selectionBehavior: .ordered, matching: .images)

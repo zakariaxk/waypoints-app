@@ -71,11 +71,14 @@ struct LoadingDots: View {
 /// The primary action of a screen. At most one per screen.
 public struct PrimaryButton: View {
     private let title: LocalizedStringKey
+    private let bundle: Bundle?
     private let isLoading: Bool
     private let action: () -> Void
 
-    public init(_ title: LocalizedStringKey, isLoading: Bool = false, action: @escaping () -> Void) {
+    /// - Parameter bundle: where `title` is looked up; pass `.module` from a feature module.
+    public init(_ title: LocalizedStringKey, bundle: Bundle? = nil, isLoading: Bool = false, action: @escaping () -> Void) {
         self.title = title
+        self.bundle = bundle
         self.isLoading = isLoading
         self.action = action
     }
@@ -83,7 +86,7 @@ public struct PrimaryButton: View {
     public var body: some View {
         // A loading button ignores taps and VoiceOver activation alike (hit testing alone
         // does not stop the accessibility action).
-        Button(title) { if !isLoading { action() } }
+        Button { if !isLoading { action() } } label: { Text(title, bundle: bundle) }
             .buttonStyle(FilledButtonStyle(kind: .primary, isLoading: isLoading))
             .allowsHitTesting(!isLoading)
             .accessibilityValue(isLoading ? Text("Loading", bundle: .module) : Text(verbatim: ""))
@@ -92,11 +95,14 @@ public struct PrimaryButton: View {
 
 public struct SecondaryButton: View {
     private let title: LocalizedStringKey
+    private let bundle: Bundle?
     private let isLoading: Bool
     private let action: () -> Void
 
-    public init(_ title: LocalizedStringKey, isLoading: Bool = false, action: @escaping () -> Void) {
+    /// - Parameter bundle: where `title` is looked up; pass `.module` from a feature module.
+    public init(_ title: LocalizedStringKey, bundle: Bundle? = nil, isLoading: Bool = false, action: @escaping () -> Void) {
         self.title = title
+        self.bundle = bundle
         self.isLoading = isLoading
         self.action = action
     }
@@ -104,7 +110,7 @@ public struct SecondaryButton: View {
     public var body: some View {
         // A loading button ignores taps and VoiceOver activation alike (hit testing alone
         // does not stop the accessibility action).
-        Button(title) { if !isLoading { action() } }
+        Button { if !isLoading { action() } } label: { Text(title, bundle: bundle) }
             .buttonStyle(FilledButtonStyle(kind: .secondary, isLoading: isLoading))
             .allowsHitTesting(!isLoading)
             .accessibilityValue(isLoading ? Text("Loading", bundle: .module) : Text(verbatim: ""))
@@ -114,15 +120,17 @@ public struct SecondaryButton: View {
 /// Text only, `sodium`. For the lesser of two actions.
 public struct QuietButton: View {
     private let title: LocalizedStringKey
+    private let bundle: Bundle?
     private let action: () -> Void
 
-    public init(_ title: LocalizedStringKey, action: @escaping () -> Void) {
+    public init(_ title: LocalizedStringKey, bundle: Bundle? = nil, action: @escaping () -> Void) {
         self.title = title
+        self.bundle = bundle
         self.action = action
     }
 
     public var body: some View {
-        Button(title, action: action).buttonStyle(QuietButtonStyle())
+        Button(action: action) { Text(title, bundle: bundle) }.buttonStyle(QuietButtonStyle())
     }
 }
 
@@ -146,6 +154,7 @@ public struct DestructiveButton: View {
     private let title: LocalizedStringKey
     private let confirmTitle: LocalizedStringKey
     private let consequence: LocalizedStringKey
+    private let bundle: Bundle?
     private let isLoading: Bool
     private let action: () -> Void
     @State private var isConfirming = false
@@ -154,23 +163,24 @@ public struct DestructiveButton: View {
     ///   - confirmTitle: the dialog's destructive choice, for example "Delete car".
     ///   - consequence: what will be lost, for example "Your build timeline and photos for this car are deleted."
     public init(_ title: LocalizedStringKey, confirmTitle: LocalizedStringKey, consequence: LocalizedStringKey,
-                isLoading: Bool = false, action: @escaping () -> Void) {
+                bundle: Bundle? = nil, isLoading: Bool = false, action: @escaping () -> Void) {
         self.title = title
         self.confirmTitle = confirmTitle
         self.consequence = consequence
+        self.bundle = bundle
         self.isLoading = isLoading
         self.action = action
     }
 
     public var body: some View {
-        Button(title) { if !isLoading { isConfirming = true } }
+        Button { if !isLoading { isConfirming = true } } label: { Text(title, bundle: bundle) }
             .buttonStyle(FilledButtonStyle(kind: .destructive, isLoading: isLoading))
             .allowsHitTesting(!isLoading)
             .accessibilityValue(isLoading ? Text("Loading", bundle: .module) : Text(verbatim: ""))
-            .confirmationDialog(title, isPresented: $isConfirming, titleVisibility: .visible) {
-                Button(confirmTitle, role: .destructive, action: action)
+            .confirmationDialog(Text(title, bundle: bundle), isPresented: $isConfirming, titleVisibility: .visible) {
+                Button(role: .destructive, action: action) { Text(confirmTitle, bundle: bundle) }
             } message: {
-                Text(consequence)
+                Text(consequence, bundle: bundle)
             }
     }
 }
@@ -181,13 +191,16 @@ public struct IconButton: View {
 
     private let symbol: String
     private let label: LocalizedStringKey
+    private let bundle: Bundle?
     private let style: Style
     private let action: () -> Void
     @Environment(\.isEnabled) private var isEnabled
 
-    public init(_ symbol: String, label: LocalizedStringKey, style: Style = .plain, action: @escaping () -> Void) {
+    public init(_ symbol: String, label: LocalizedStringKey, bundle: Bundle? = nil, style: Style = .plain,
+                action: @escaping () -> Void) {
         self.symbol = symbol
         self.label = label
+        self.bundle = bundle
         self.style = style
         self.action = action
     }
@@ -207,7 +220,7 @@ public struct IconButton: View {
         }
         .buttonStyle(PressScaleStyle())
         .opacity(isEnabled ? 1 : Opacity.inactive)
-        .accessibilityLabel(Text(label))
+        .accessibilityLabel(Text(label, bundle: bundle))
     }
 }
 

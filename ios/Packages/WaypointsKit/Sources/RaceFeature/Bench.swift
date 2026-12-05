@@ -60,7 +60,7 @@ struct BenchPicker: View {
                 }
                 .padding(.horizontal, Space.margin)
                 if !available.isEmpty {
-                    SectionLabel("MODS")
+                    SectionLabel("MODS", bundle: .module)
                     ForEach(available) { m in
                         Button { toggle(m) } label: {
                             Row(Text(verbatim: m.name), subtitle: Text(verbatim: m.rangeText(base: spec.hpCrank)), trailing: {
@@ -74,11 +74,11 @@ struct BenchPicker: View {
                     }
                 }
                 VStack(spacing: Space.s12) {
-                    PrimaryButton(chosen.isEmpty ? "Race it stock" : "Race it with these mods") {
+                    PrimaryButton(chosen.isEmpty ? "Race it stock" : "Race it with these mods", bundle: .module) {
                         let ids = available.map(\.id).filter(chosen.contains)
                         done(BenchCar(label: car.fullLabel, spec: spec, mods: ids))
                     }
-                    QuietButton("Pick another car") { self.car = nil; self.spec = nil; chosen = [] }
+                    QuietButton("Pick another car", bundle: .module) { self.car = nil; self.spec = nil; chosen = [] }
                 }
                 .padding(.horizontal, Space.margin)
                 .padding(.top, Space.s24)

@@ -100,6 +100,17 @@
         }
       }
     },
+    "%@ build entries": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ entradas de build"
+          }
+        }
+      }
+    },
     "%@ rating": {
       "extractionState": "manual",
       "localizations": {
@@ -107,6 +118,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ valoraciones"
+          }
+        }
+      }
+    },
+    "%f build entries": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%f entradas de build"
           }
         }
       }
@@ -122,6 +144,17 @@
         }
       }
     },
+    "%lld build entries": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld entradas de build"
+          }
+        }
+      }
+    },
     "%lld rating": {
       "extractionState": "manual",
       "localizations": {
@@ -133,13 +166,13 @@
         }
       }
     },
-    "ALL": {
+    "All": {
       "extractionState": "manual",
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "TODOS"
+            "value": "Todos"
           }
         }
       }
@@ -342,17 +375,6 @@
         }
       }
     },
-    "YOURS": {
-      "extractionState": "manual",
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "TUS"
-          }
-        }
-      }
-    },
     "You've judged every pair in %@. Try another class.": {
       "extractionState": "manual",
       "localizations": {
@@ -386,6 +408,17 @@
         }
       }
     },
+    "Yours": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tuyo"
+          }
+        }
+      }
+    },
     "build entries": {
       "extractionState": "manual",
       "localizations": {
@@ -393,6 +426,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "entradas del montaje"
+          }
+        }
+      }
+    },
+    "est. %@ hp, ": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "est. %@ hp, "
+          }
+        }
+      }
+    },
+    "est. %f hp, ": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "est. %f hp, "
+          }
+        }
+      }
+    },
+    "est. %lld hp, ": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "est. %lld hp, "
           }
         }
       }

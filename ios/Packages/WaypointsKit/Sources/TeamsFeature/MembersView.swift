@@ -35,7 +35,7 @@ struct MembersView: View {
             }
             let unassigned = members.filter { m in !roles.contains { $0.id == m.roleID } }
             if !unassigned.isEmpty {
-                SectionLabel("MEMBERS").plainRow()
+                SectionLabel("MEMBERS", bundle: .module).plainRow()
                 ForEach(unassigned, id: \.userID) { m in row(m) }
             }
         }

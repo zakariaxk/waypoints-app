@@ -28,7 +28,7 @@ struct VideoPage: View {
             if failed {
                 VStack(spacing: Space.s12) {
                     Text("Couldn't play this.", bundle: .module).typeStyle(.body).foregroundStyle(Color.chalk)
-                    SecondaryButton("Try again") { failed = false; retry() }
+                    SecondaryButton("Try again", bundle: .module) { failed = false; retry() }
                 }
                 .padding(Space.s16)
                 .background(Color.tarmac, in: RoundedRectangle(cornerRadius: Radius.r12))
@@ -112,7 +112,7 @@ struct PostOverlay: View {
                 }
                 .buttonStyle(PressScaleStyle())
                 if model.following[post.authorID] == false && post.authorID != model.me {
-                    QuietButton("Follow") { model.follow(post.authorID) }
+                    QuietButton("Follow", bundle: .module) { model.follow(post.authorID) }
                 }
             }
             if !post.caption.isEmpty {

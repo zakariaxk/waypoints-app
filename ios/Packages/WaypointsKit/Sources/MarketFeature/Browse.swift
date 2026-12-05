@@ -52,12 +52,12 @@ struct Browse: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Space.s12) {
-                Field("Search", text: $query, prompt: "Search parts and cars")
+                Field("Search", text: $query, prompt: "Search parts and cars", bundle: .module)
                 HStack {
-                    SegmentedSwitch(selection: $kind, options: [(.part, "Parts"), (.car, "Cars"), (.wanted, "Wanted")])
+                    SegmentedSwitch(selection: $kind, options: [(.part, "Parts"), (.car, "Cars"), (.wanted, "Wanted")], bundle: .module)
                         .fixedSize()
                     Spacer(minLength: Space.s8)
-                    IconButton("line.3.horizontal.decrease", label: "Filter") { showFilter = true }
+                    IconButton("line.3.horizontal.decrease", label: "Filter", bundle: .module) { showFilter = true }
                 }
                 if kind != .car, !cars.isEmpty {
                     Menu {
@@ -90,11 +90,11 @@ struct Browse: View {
                             }
                         }
                         .typeStyle(.body).foregroundStyle(Color.dust)
-                        QuietButton("Search all cars") { fitsCar = nil }
+                        QuietButton("Search all cars", bundle: .module) { fitsCar = nil }
                     } else if kind == .wanted {
-                        EmptyState("Nobody has posted a wanted ad yet.", actionTitle: "Post what you want") { listing = true }
+                        EmptyState("Nobody has posted a wanted ad yet.", actionTitle: "Post what you want", bundle: .module) { listing = true }
                     } else {
-                        EmptyState("Nothing for sale near you yet.", actionTitle: "List something") { listing = true }
+                        EmptyState("Nothing for sale near you yet.", actionTitle: "List something", bundle: .module) { listing = true }
                     }
                 }
                 if newCount > 0, let lastSeen {
@@ -120,8 +120,8 @@ struct Browse: View {
         .navigationTitle(Text("Market", bundle: .module))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) { IconButton("tray", label: "Yours") { yours = true } }
-            ToolbarItem(placement: .topBarTrailing) { IconButton(Symbol.add, label: "List something") { listing = true } }
+            ToolbarItem(placement: .topBarLeading) { IconButton("tray", label: "Yours", bundle: .module) { yours = true } }
+            ToolbarItem(placement: .topBarTrailing) { IconButton(Symbol.add, label: "List something", bundle: .module) { listing = true } }
         }
         .sheet(isPresented: $listing, onDismiss: { Task { await load(more: false) } }) { ListSomething(env: env, initialKind: kind) }
         .navigationDestination(isPresented: $yours) { Yours(env: env) }
@@ -129,8 +129,8 @@ struct Browse: View {
             Sheet(Text("Filter", bundle: .module)) {
                 VStack(alignment: .leading, spacing: Space.s16) {
                     HStack(spacing: Space.s12) {
-                        Field(kind == .wanted ? "Min budget" : "Min price", text: $minPrice, prompt: "$").keyboardType(.numberPad)
-                        Field(kind == .wanted ? "Max budget" : "Max price", text: $maxPrice, prompt: "$").keyboardType(.numberPad)
+                        Field(kind == .wanted ? "Min budget" : "Min price", text: $minPrice, prompt: "$", bundle: .module).keyboardType(.numberPad)
+                        Field(kind == .wanted ? "Max budget" : "Max price", text: $maxPrice, prompt: "$", bundle: .module).keyboardType(.numberPad)
                     }
                     if kind != .car {
                         CategoryPicker(selection: $category, noneTitle: "All parts").padding(.horizontal, -Space.margin)
@@ -138,7 +138,7 @@ struct Browse: View {
                     Text("Condition", bundle: .module).typeStyle(.foot).foregroundStyle(Color.dust)
                     HStack(spacing: Space.s8) {
                         ForEach([(ListingCondition.new, LocalizedStringKey("New")), (.used, "Used"), (.forParts, "For parts")], id: \.0) { c, t in
-                            Chip(t, isSelected: conditions.contains(c)) {
+                            Chip(t, bundle: .module, isSelected: conditions.contains(c)) {
                                 if conditions.contains(c) { conditions.remove(c) } else { conditions.insert(c) }
                             }
                         }
@@ -146,10 +146,10 @@ struct Browse: View {
                     Text("Distance", bundle: .module).typeStyle(.foot).foregroundStyle(Color.dust)
                     HStack(spacing: Space.s8) {
                         ForEach(Units.choices, id: \.self) { n in
-                            Chip("\(n) \(Units.name)", isSelected: within == n) { within = within == n ? nil : n }
+                            Chip("\(n) \(Units.name)", bundle: .module, isSelected: within == n) { within = within == n ? nil : n }
                                 .disabled(here == nil)
                         }
-                        Chip("Any", isSelected: within == nil) { within = nil }
+                        Chip("Any", bundle: .module, isSelected: within == nil) { within = nil }
                     }
                     if here == nil || within != nil {
                         Group {
@@ -161,7 +161,7 @@ struct Browse: View {
                         }
                         .typeStyle(.foot).foregroundStyle(Color.dust)
                     }
-                    QuietButton("Clear") { minPrice = ""; maxPrice = ""; conditions = []; category = nil; within = nil }
+                    QuietButton("Clear", bundle: .module) { minPrice = ""; maxPrice = ""; conditions = []; category = nil; within = nil }
                 }
                 .padding(Space.margin)
                 .task { if here == nil { here = Coarse.here() } }

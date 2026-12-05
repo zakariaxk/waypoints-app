@@ -35,7 +35,7 @@ private struct ShopRoute: View {
             Group {
                 if let car { ShopView(car: car, shapeClass: shapeClass) } else { Color.asphalt.ignoresSafeArea() }
             }
-            .toolbar { ToolbarItem(placement: .topBarLeading) { QuietButton("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .topBarLeading) { QuietButton("Done", bundle: .module) { dismiss() } } }
         }
         .task {
             var id = carID

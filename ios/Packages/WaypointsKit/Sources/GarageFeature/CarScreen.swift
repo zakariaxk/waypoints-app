@@ -123,7 +123,7 @@ struct CarScreen: View {
             if model.car != nil {
                 // GAR-23: share this car as a card; owner and visitor alike.
                 ToolbarItem(placement: .topBarTrailing) {
-                    IconButton(Symbol.share, label: "Share car") { shareCar() }
+                    IconButton(Symbol.share, label: "Share car", bundle: .module) { shareCar() }
                 }
             }
             if model.own {
@@ -289,7 +289,7 @@ struct CarScreen: View {
 
     private func readout(_ r: ClosedRange<Double>, _ label: LocalizedStringKey, digits: Int, unit: String? = nil,
                          bounds: ClosedRange<Double>) -> some View {
-        Readout(Format.number((r.lowerBound + r.upperBound) / 2, fractionDigits: digits), unit: unit, label: label,
+        Readout(Format.number((r.lowerBound + r.upperBound) / 2, fractionDigits: digits), unit: unit, label: label, bundle: .module,
                 range: .init(low: r.lowerBound, high: r.upperBound, bounds: bounds))
             // The bar is hidden from VoiceOver; the range is said instead.
             .accessibilityValue(Text("range \(Format.range(r, fractionDigits: digits))", bundle: .module))
@@ -320,7 +320,7 @@ struct CarScreen: View {
             ForEach(due) { e in
                 Row(Text("Service due", bundle: .module),
                     subtitle: Text(verbatim: "\(e.title) · \((e.remindOn ?? .now).formatted(date: .abbreviated, time: .omitted))"),
-                    trailing: { QuietButton("Clear") { clearReminder(e) } })
+                    trailing: { QuietButton("Clear", bundle: .module) { clearReminder(e) } })
             }
             if !due.isEmpty { Spacer().frame(height: Space.s16) }
         }
@@ -373,7 +373,7 @@ struct CarScreen: View {
             }
             .buttonStyle(RowButtonStyle())
             .padding(.top, Space.s16)
-            SecondaryButton("Message about this car") {
+            SecondaryButton("Message about this car", bundle: .module) {
                 Task {
                     if let t = try? await ctx.env.messages.openThread(with: owner.userID, listing: nil) {
                         ctx.env.router.open(.thread(t.id))
@@ -386,11 +386,11 @@ struct CarScreen: View {
     }
 
     @ViewBuilder private var timeline: some View {
-        SectionLabel("TIMELINE")
+        SectionLabel("TIMELINE", bundle: .module)
         if model.entries.isEmpty && model.own {
             VStack(alignment: .leading, spacing: Space.s12) {
                 Text("No entries yet. Log the first thing you did to it.", bundle: .module).typeStyle(.body).foregroundStyle(Color.dust)
-                SecondaryButton("Add an entry") { addEntry = true }
+                SecondaryButton("Add an entry", bundle: .module) { addEntry = true }
             }
             .padding(.horizontal, Space.margin)
         } else {
@@ -421,14 +421,14 @@ struct CarScreen: View {
                         MediaView(url: ctx.url(.cars, path), aspectRatio: 4.0 / 3.0, cornerRadius: Radius.r12, label: Text(verbatim: e.title))
                     }
                     if e.isPlanned, model.own {
-                        QuietButton("Mark done") { markDone(e) }
+                        QuietButton("Mark done", bundle: .module) { markDone(e) }
                     }
                 }
                 .padding(.horizontal, Space.margin)
                 .padding(.vertical, Space.s12)
                 .overlay(alignment: .bottom) { Hairline().padding(.leading, Space.margin) }
             }
-            if model.own { SecondaryButton("Add an entry") { addEntry = true }.padding(Space.margin) }
+            if model.own { SecondaryButton("Add an entry", bundle: .module) { addEntry = true }.padding(Space.margin) }
         }
     }
 
@@ -468,7 +468,7 @@ struct CarScreen: View {
     @ViewBuilder private var costSummary: some View {
         let cost = BuildCost(entries: model.entries, costs: model.costs)
         if model.own, !cost.years.isEmpty {
-            SectionLabel("BUILD COST")
+            SectionLabel("BUILD COST", bundle: .module)
             Row(Text("Total", bundle: .module), subtitle: Text("Only you can see what the build cost.", bundle: .module), trailing: {
                 Text(readout: Format.money(cents: cost.total), token: .readoutM).foregroundStyle(Color.chalk)
             })
@@ -496,7 +496,7 @@ struct CarScreen: View {
             (String(localized: "Clearance", bundle: .module), car.clearance.rawValue.capitalized, car.clearance != .stock),
         ]
         return VStack(alignment: .leading, spacing: 0) {
-            SectionLabel("SPECS")
+            SectionLabel("SPECS", bundle: .module)
             ForEach(rows.filter { $0.1 != nil }, id: \.0) { label, value, edited in
                 HStack(alignment: .firstTextBaseline, spacing: Space.s12) {
                     Text(verbatim: label).typeStyle(.sub).foregroundStyle(Color.dust).frame(width: Size.row * 2, alignment: .leading)

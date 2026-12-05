@@ -24,7 +24,7 @@ struct BlockedView: View {
                     Row(Text(verbatim: p.displayName), subtitle: Text(verbatim: "@\(p.handle)"), leading: {
                         Avatar(name: p.displayName, url: p.avatarPath.map { env.media.publicURL(bucket: .avatars, path: $0) }, size: .s40)
                     }, trailing: {
-                        QuietButton("Unblock") {
+                        QuietButton("Unblock", bundle: .module) {
                             Task {
                                 do {
                                     try await env.safety.unblock(p.userID)
@@ -101,9 +101,9 @@ struct AccountView: View {
                 if confirming {
                     Text("This deletes your profile, cars, posts, messages you sent, and listings. Type your handle to confirm.", bundle: .module)
                         .typeStyle(.sub).foregroundStyle(Color.dust)
-                    Field("Handle", text: $typed, prompt: "\(handle)").textInputAutocapitalization(.never)
+                    Field("Handle", text: $typed, prompt: "\(handle)", bundle: .module).textInputAutocapitalization(.never)
                     DestructiveButton("Delete account", confirmTitle: "Delete account",
-                                      consequence: "Everything you own in Waypoints is deleted now.", isLoading: deleting) {
+                                      consequence: "Everything you own in Waypoints is deleted now.", bundle: .module, isLoading: deleting) {
                         deleting = true
                         error = nil
                         Task {
@@ -115,7 +115,7 @@ struct AccountView: View {
                     }
                     .disabled(typed.lowercased() != handle.lowercased() || handle.isEmpty)
                 } else {
-                    SecondaryButton("Delete account") { confirming = true }
+                    SecondaryButton("Delete account", bundle: .module) { confirming = true }
                 }
                 if let error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
             }
@@ -207,9 +207,9 @@ struct MetricKitPayloadView: View {
 
     var body: some View {
         SettingsList(title: "MetricKit payload") {
-            SectionLabel("LAST DIAGNOSTIC")
+            SectionLabel("LAST DIAGNOSTIC", bundle: .module)
             payload(diagnostic)
-            SectionLabel("LAST METRICS")
+            SectionLabel("LAST METRICS", bundle: .module)
             payload(metrics)
         }
         .task {

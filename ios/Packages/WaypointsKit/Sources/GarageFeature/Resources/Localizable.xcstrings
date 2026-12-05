@@ -67,6 +67,17 @@
         }
       }
     },
+    "%@'s garage": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Garaje de %@"
+          }
+        }
+      }
+    },
     "%f cars": {
       "extractionState": "manual",
       "localizations": {
@@ -133,6 +144,17 @@
         }
       }
     },
+    "%f's garage": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Garaje de %f"
+          }
+        }
+      }
+    },
     "%lld cars": {
       "extractionState": "manual",
       "localizations": {
@@ -195,6 +217,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld avistados"
+          }
+        }
+      }
+    },
+    "%lld's garage": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Garaje de %lld"
           }
         }
       }
@@ -646,6 +679,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tracción"
+          }
+        }
+      }
+    },
+    "EST. 0–60": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EST. 0–60"
+          }
+        }
+      }
+    },
+    "EST. HP": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EST. HP"
+          }
+        }
+      }
+    },
+    "EST. TQ": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EST. PAR"
+          }
+        }
+      }
+    },
+    "EST. ¼ MILE": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¼ MILLA EST."
           }
         }
       }
@@ -2212,6 +2289,17 @@
         }
       }
     },
+    "cars": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "autos"
+          }
+        }
+      }
+    },
     "edited": {
       "extractionState": "manual",
       "localizations": {
@@ -2219,6 +2307,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "editado"
+          }
+        }
+      }
+    },
+    "following": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "siguiendo"
+          }
+        }
+      }
+    },
+    "friends": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "amigos"
           }
         }
       }
@@ -2241,6 +2351,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "mm"
+          }
+        }
+      }
+    },
+    "range %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "rango %@"
+          }
+        }
+      }
+    },
+    "range %f": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "rango %f"
+          }
+        }
+      }
+    },
+    "range %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "rango %lld"
+          }
+        }
+      }
+    },
+    "spotted": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "avistado"
           }
         }
       }

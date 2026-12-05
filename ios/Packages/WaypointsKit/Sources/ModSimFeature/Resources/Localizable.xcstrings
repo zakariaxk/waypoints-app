@@ -34,17 +34,6 @@
         }
       }
     },
-    "%@ needs a tune": {
-      "extractionState": "manual",
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ necesita puesta a punto"
-          }
-        }
-      }
-    },
     "%@ rpm, %@ horsepower, %@ pound-feet": {
       "extractionState": "manual",
       "localizations": {
@@ -173,17 +162,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%f necesita %lld"
-          }
-        }
-      }
-    },
-    "%f needs a tune": {
-      "extractionState": "manual",
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%f necesita puesta a punto"
           }
         }
       }
@@ -320,17 +298,6 @@
         }
       }
     },
-    "%lld needs a tune": {
-      "extractionState": "manual",
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld necesita puesta a punto"
-          }
-        }
-      }
-    },
     "%lld rpm, %@ horsepower, %@ pound-feet": {
       "extractionState": "manual",
       "localizations": {
@@ -459,17 +426,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Añadir también %lld"
-          }
-        }
-      }
-    },
-    "Add Stage 1 tune too": {
-      "extractionState": "manual",
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Añadir también la preparación Stage 1"
           }
         }
       }
@@ -1108,6 +1064,72 @@
           "stringUnit": {
             "state": "translated",
             "value": "Con mods"
+          }
+        }
+      }
+    },
+    "est. %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "est. %@"
+          }
+        }
+      }
+    },
+    "est. %f": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "est. %f"
+          }
+        }
+      }
+    },
+    "est. %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "est. %lld"
+          }
+        }
+      }
+    },
+    "range %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "rango %@"
+          }
+        }
+      }
+    },
+    "range %f": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "rango %f"
+          }
+        }
+      }
+    },
+    "range %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "rango %lld"
           }
         }
       }

@@ -37,10 +37,10 @@ struct FeedHome: View {
                 Pager(model: model, registry: registry, switchToForYou: { mode = Self.forYou }, post: { posting = true })
                     .id(mode)
             }
-            SegmentedSwitch(selection: $mode, options: options).fixedSize()
+            SegmentedSwitch(selection: $mode, options: options, bundle: .module).fixedSize()
                 .frame(maxWidth: .infinity)
                 .overlay(alignment: .trailing) {
-                    IconButton(Symbol.add, label: "Post", style: .overMap) { posting = true }
+                    IconButton(Symbol.add, label: "Post", bundle: .module, style: .overMap) { posting = true }
                 }
                 // The mode switch sits on top; read it before the pager's post content.
                 .accessibilitySortPriority(1)
@@ -52,8 +52,8 @@ struct FeedHome: View {
                 HStack(spacing: Space.s8) {
                     Text("Couldn't post.", bundle: .module).typeStyle(.body).foregroundStyle(Color.chalk)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    QuietButton("Try again") { retry() }
-                    QuietButton("Discard") { uploader.retry = nil }
+                    QuietButton("Try again", bundle: .module) { retry() }
+                    QuietButton("Discard", bundle: .module) { uploader.retry = nil }
                 }
                 .padding(.horizontal, Space.s16)
                 .background(Color.tarmac, in: RoundedRectangle(cornerRadius: Radius.r12))
@@ -89,9 +89,9 @@ struct Pager: View {
                     if model.failed || model.offline {
                         ErrorState(Text("Couldn't load the feed.", bundle: .module)) { Task { await model.refresh() } }
                     } else if model.followingOnly {
-                        EmptyState("Nobody you follow has posted yet.", actionTitle: "See For you", action: switchToForYou)
+                        EmptyState("Nobody you follow has posted yet.", actionTitle: "See For you", bundle: .module, action: switchToForYou)
                     } else {
-                        EmptyState("No posts near you yet. Post the first one.", actionTitle: "Post", action: post)
+                        EmptyState("No posts near you yet. Post the first one.", actionTitle: "Post", bundle: .module, action: post)
                     }
                     Spacer()
                 }

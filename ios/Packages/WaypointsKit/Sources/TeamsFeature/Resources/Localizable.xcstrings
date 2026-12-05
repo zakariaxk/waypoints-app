@@ -45,6 +45,39 @@
         }
       }
     },
+    "%@ · %@ members": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %@ miembros"
+          }
+        }
+      }
+    },
+    "%@ · %f members": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %f miembros"
+          }
+        }
+      }
+    },
+    "%@ · %lld members": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %lld miembros"
+          }
+        }
+      }
+    },
     "%f in voice": {
       "extractionState": "manual",
       "localizations": {
@@ -89,6 +122,39 @@
         }
       }
     },
+    "%f · %@ members": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%f · %@ miembros"
+          }
+        }
+      }
+    },
+    "%f · %f members": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%f · %f miembros"
+          }
+        }
+      }
+    },
+    "%f · %lld members": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%f · %lld miembros"
+          }
+        }
+      }
+    },
     "%lld in voice": {
       "extractionState": "manual",
       "localizations": {
@@ -129,6 +195,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld votos"
+          }
+        }
+      }
+    },
+    "%lld · %@ members": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld · %@ miembros"
+          }
+        }
+      }
+    },
+    "%lld · %f members": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld · %f miembros"
+          }
+        }
+      }
+    },
+    "%lld · %lld members": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld · %lld miembros"
           }
         }
       }
@@ -815,6 +914,17 @@
         }
       }
     },
+    "Night Run ": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Night Run "
+          }
+        }
+      }
+    },
     "No meets planned for this team.": {
       "extractionState": "manual",
       "localizations": {
@@ -1332,6 +1442,39 @@
         }
       }
     },
+    "channels": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "canales"
+          }
+        }
+      }
+    },
+    "delete messages": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "eliminar mensajes"
+          }
+        }
+      }
+    },
+    "host meets": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "organizar meets"
+          }
+        }
+      }
+    },
     "lowercase-with-hyphens": {
       "extractionState": "manual",
       "localizations": {
@@ -1339,6 +1482,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "minúsculas-con-guiones"
+          }
+        }
+      }
+    },
+    "remove members": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "quitar miembros"
+          }
+        }
+      }
+    },
+    "roles": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "roles"
+          }
+        }
+      }
+    },
+    "team": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "equipo"
+          }
+        }
+      }
+    },
+    "this member": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "este miembro"
           }
         }
       }

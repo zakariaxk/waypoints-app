@@ -46,7 +46,7 @@ struct GuideCard: View {
 
     private func cell(_ value: String, _ label: LocalizedStringKey) -> some View {
         VStack(alignment: .leading, spacing: Space.s2) {
-            Text(label).typeStyle(.label).foregroundStyle(Color.dust)
+            Text(label, bundle: .module).typeStyle(.label).foregroundStyle(Color.dust)
             Text(readout: value, token: .readoutS).foregroundStyle(Color.chalk)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -1288,39 +1288,6 @@
         }
       }
     },
-    "Entrance: %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Entrada: %@"
-          }
-        }
-      }
-    },
-    "Entrance: %f": {
-      "extractionState": "manual",
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Entrada: %f"
-          }
-        }
-      }
-    },
-    "Entrance: %lld": {
-      "extractionState": "manual",
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Entrada: %lld"
-          }
-        }
-      }
-    },
     "Every %@": {
       "extractionState": "manual",
       "localizations": {
@@ -1453,6 +1420,17 @@
         }
       }
     },
+    "Flat entrance": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entrada plana"
+          }
+        }
+      }
+    },
     "Fourth": {
       "extractionState": "manual",
       "localizations": {
@@ -1563,6 +1541,17 @@
         }
       }
     },
+    "Large lot": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estacionamiento grande"
+          }
+        }
+      }
+    },
     "Last": {
       "extractionState": "manual",
       "localizations": {
@@ -1585,28 +1574,6 @@
         }
       }
     },
-    "Lit: no": {
-      "extractionState": "manual",
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Encendido: no"
-          }
-        }
-      }
-    },
-    "Lit: yes": {
-      "extractionState": "manual",
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Encendido: sí"
-          }
-        }
-      }
-    },
     "Lot": {
       "extractionState": "manual",
       "localizations": {
@@ -1614,39 +1581,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aparcamiento"
-          }
-        }
-      }
-    },
-    "Lot: %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aparcamiento: %@"
-          }
-        }
-      }
-    },
-    "Lot: %f": {
-      "extractionState": "manual",
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aparcamiento: %f"
-          }
-        }
-      }
-    },
-    "Lot: %lld": {
-      "extractionState": "manual",
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aparcamiento: %lld"
           }
         }
       }
@@ -1684,6 +1618,17 @@
         }
       }
     },
+    "Medium lot": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estacionamiento mediano"
+          }
+        }
+      }
+    },
     "Meet": {
       "extractionState": "manual",
       "localizations": {
@@ -1702,6 +1647,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Moderado"
+          }
+        }
+      }
+    },
+    "Moderate entrance": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entrada moderada"
           }
         }
       }
@@ -1757,6 +1713,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sin carretera"
+          }
+        }
+      }
+    },
+    "Not lit": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin iluminación"
           }
         }
       }
@@ -2102,6 +2069,17 @@
         }
       }
     },
+    "Small lot": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estacionamiento pequeño"
+          }
+        }
+      }
+    },
     "Start a convoy": {
       "extractionState": "manual",
       "localizations": {
@@ -2197,6 +2175,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Empinado"
+          }
+        }
+      }
+    },
+    "Steep entrance": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entrada empinada"
           }
         }
       }

@@ -101,7 +101,7 @@ struct ReportsSectionView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !reports.isEmpty {
-                SectionLabel("REPORTS NEARBY")
+                SectionLabel("REPORTS NEARBY", bundle: .module)
                 ForEach(reports.sorted { $0.createdAt > $1.createdAt }.prefix(5)) { r in
                     Button { env.router.open(.report(r.id)) } label: {
                         Row(Text(verbatim: ReportText.name(r.kind)),
@@ -156,7 +156,7 @@ struct PostReport: View {
                     HStack {
                         Text("\(ReportText.name(posted.kind)) reported", bundle: .module).typeStyle(.bodyStrong).foregroundStyle(Color.chalk)
                         Spacer()
-                        QuietButton("Undo") {
+                        QuietButton("Undo", bundle: .module) {
                             Task {
                                 do {
                                     try await env.gateway.undoReport(posted.id)
@@ -192,9 +192,9 @@ struct PostReport: View {
                     }
                 }
                 if showNote {
-                    Field("Note", text: $note, prompt: "Optional", limit: 120)
+                    Field("Note", text: $note, prompt: "Optional", bundle: .module, limit: 120)
                 } else {
-                    QuietButton("Add a note") { showNote = true }
+                    QuietButton("Add a note", bundle: .module) { showNote = true }
                 }
                 if let error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
             }
@@ -257,13 +257,13 @@ struct ReportDetail: View {
                     Text("Thanks. Counted.", bundle: .module).typeStyle(.bodyStrong).foregroundStyle(Color.go)
                 } else {
                     HStack(spacing: Space.s12) {
-                        SecondaryButton("Still there") { vote(true) }
-                        SecondaryButton("Gone") { vote(false) }
+                        SecondaryButton("Still there", bundle: .module) { vote(true) }
+                        SecondaryButton("Gone", bundle: .module) { vote(false) }
                     }
                 }
                 if removable {
                     DestructiveButton("Remove report", confirmTitle: "Remove report",
-                                      consequence: "It's removed for everyone.") {
+                                      consequence: "It's removed for everyone.", bundle: .module) {
                         Task {
                             do {
                                 try await env.gateway.undoReport(reportID)

@@ -59,7 +59,7 @@ struct UnlockView: View {
                         }
                     }
                     Spacer()
-                    QuietButton("Use it") {
+                    QuietButton("Use it", bundle: .module) {
                         let update = f.trail ? ProfileUpdate(markerTrail: f.name) : ProfileUpdate(markerIcon: f.name)
                         Task {
                             do {
@@ -70,7 +70,7 @@ struct UnlockView: View {
                             }
                         }
                     }
-                    IconButton(Symbol.close, label: "Dismiss") { dismiss(f.key) }
+                    IconButton(Symbol.close, label: "Dismiss", bundle: .module) { dismiss(f.key) }
                 }
                 .padding(.horizontal, Space.margin)
                 .padding(.vertical, Space.s8)

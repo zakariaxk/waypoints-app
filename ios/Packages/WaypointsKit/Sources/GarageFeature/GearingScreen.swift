@@ -101,17 +101,17 @@ struct GearingScreen: View {
     // MARK: Stock setup
 
     @ViewBuilder private var stockSetup: some View {
-        SectionLabel("STOCK SETUP")
+        SectionLabel("STOCK SETUP", bundle: .module)
         VStack(alignment: .leading, spacing: Space.s16) {
             Text("The catalog doesn't list tire size or final drive. Enter the stock ones: the tire size is on the door-jamb sticker, the final drive is in the owner's manual.", bundle: .module)
                 .typeStyle(.sub).foregroundStyle(Color.dust)
             tireFields(width: $input.width, aspect: $input.aspect, rim: $input.rim)
             if tireInvalid(input.width, input.aspect, input.rim) { tireError }
-            Field("Final drive ratio", text: $input.finalDrive, prompt: "Like 3.73").keyboardType(.decimalPad)
+            Field("Final drive ratio", text: $input.finalDrive, prompt: "Like 3.73", bundle: .module).keyboardType(.decimalPad)
             if gears != nil, knownRedline == nil {
                 Text("The catalog has no redline for this car. Enter it from the tachometer.", bundle: .module)
                     .typeStyle(.sub).foregroundStyle(Color.dust)
-                Field("Redline (rpm)", text: $input.redline).keyboardType(.numberPad)
+                Field("Redline (rpm)", text: $input.redline, bundle: .module).keyboardType(.numberPad)
             }
         }
         .padding(.horizontal, Space.margin)
@@ -119,9 +119,9 @@ struct GearingScreen: View {
 
     private func tireFields(width: Binding<String>, aspect: Binding<String>, rim: Binding<String>) -> some View {
         HStack(alignment: .top, spacing: Space.s12) {
-            Field("Width", text: width, prompt: "mm").keyboardType(.numberPad)
-            Field("Aspect", text: aspect, prompt: "%").keyboardType(.numberPad)
-            Field("Rim", text: rim, prompt: "in").keyboardType(.decimalPad)
+            Field("Width", text: width, prompt: "mm", bundle: .module).keyboardType(.numberPad)
+            Field("Aspect", text: aspect, prompt: "%", bundle: .module).keyboardType(.numberPad)
+            Field("Rim", text: rim, prompt: "in", bundle: .module).keyboardType(.decimalPad)
         }
     }
 
@@ -141,7 +141,7 @@ struct GearingScreen: View {
     // MARK: Speed in each gear, cruising rpm
 
     @ViewBuilder private var gearSpeeds: some View {
-        SectionLabel("SPEED AT REDLINE")
+        SectionLabel("SPEED AT REDLINE", bundle: .module)
         if let gears {
             if let redline, let tire = input.stockTire, let drive = input.stockFinalDrive {
                 ForEach(Array(gears.enumerated()), id: \.offset) { index, ratio in
@@ -156,8 +156,8 @@ struct GearingScreen: View {
             } else {
                 note(Text("Fill in the stock setup above to see the speed in each gear.", bundle: .module))
             }
-            SectionLabel("CRUISING")
-            Field(GarageUnits.drivesInMiles ? "Cruising speed (mph)" : "Cruising speed (km/h)", text: $input.cruise)
+            SectionLabel("CRUISING", bundle: .module)
+            Field(GarageUnits.drivesInMiles ? "Cruising speed (mph)" : "Cruising speed (km/h)", text: $input.cruise, bundle: .module)
                 .keyboardType(.numberPad)
                 .padding(.horizontal, Space.margin)
             if let cruise, let tire = input.stockTire, let drive = input.stockFinalDrive, let top = gears.last {
@@ -176,11 +176,11 @@ struct GearingScreen: View {
     // MARK: Different tire or final drive
 
     @ViewBuilder private var comparison: some View {
-        SectionLabel("DIFFERENT TIRE OR FINAL DRIVE")
+        SectionLabel("DIFFERENT TIRE OR FINAL DRIVE", bundle: .module)
         VStack(alignment: .leading, spacing: Space.s16) {
             tireFields(width: $input.newWidth, aspect: $input.newAspect, rim: $input.newRim)
             if tireInvalid(input.newWidth, input.newAspect, input.newRim) { tireError }
-            Field("Final drive ratio", text: $input.newFinalDrive, prompt: "Same as stock").keyboardType(.decimalPad)
+            Field("Final drive ratio", text: $input.newFinalDrive, prompt: "Same as stock", bundle: .module).keyboardType(.decimalPad)
         }
         .padding(.horizontal, Space.margin)
         if let ratio = input.speedometerRatio {

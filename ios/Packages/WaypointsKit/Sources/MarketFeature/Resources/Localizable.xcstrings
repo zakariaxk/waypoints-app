@@ -298,13 +298,13 @@
         }
       }
     },
-    "Budget %@": {
+    "Budget ": {
       "extractionState": "manual",
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Presupuesto %@"
+            "value": "Presupuesto "
           }
         }
       }
@@ -342,17 +342,6 @@
         }
       }
     },
-    "Budget %f": {
-      "extractionState": "manual",
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Presupuesto %f"
-          }
-        }
-      }
-    },
     "Budget %f · %@": {
       "extractionState": "manual",
       "localizations": {
@@ -382,17 +371,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Presupuesto %f · %lld"
-          }
-        }
-      }
-    },
-    "Budget %lld": {
-      "extractionState": "manual",
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Presupuesto %lld"
           }
         }
       }

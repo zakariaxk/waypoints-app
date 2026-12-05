@@ -290,10 +290,10 @@ struct VoiceSheet: View {
                 .accessibilityHidden(!speaking)
             Text(verbatim: session.title).typeStyle(.bodyStrong).foregroundStyle(Color.chalk).lineLimit(1)
             Spacer(minLength: 0)
-            IconButton(session.muted ? Symbol.micOff : Symbol.micOn, label: session.muted ? "Unmute" : "Mute") {
+            IconButton(session.muted ? Symbol.micOff : Symbol.micOn, label: session.muted ? "Unmute" : "Mute", bundle: .module) {
                 Task { await session.toggleMute() }
             }
-            IconButton(Symbol.close, label: "Leave") { Task { await session.leave(); dismiss() } }
+            IconButton(Symbol.close, label: "Leave", bundle: .module) { Task { await session.leave(); dismiss() } }
         }
         .padding(.horizontal, Space.margin)
     }
@@ -314,7 +314,7 @@ struct VoiceSheet: View {
             if session.micDenied {
                 HStack {
                     Text("Microphone is off for Waypoints.", bundle: .module).typeStyle(.sub).foregroundStyle(Color.chalk)
-                    QuietButton("Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }
+                    QuietButton("Open Settings", bundle: .module) { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }
                 }
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: Space.s12) {
@@ -339,14 +339,14 @@ struct VoiceSheet: View {
             Spacer(minLength: 0)
             if case .failed = session.phase {
                 // Nothing to mute, route, or leave: the room was never joined.
-                SecondaryButton("Close") { Task { await session.leave(); dismiss() } }
+                SecondaryButton("Close", bundle: .module) { Task { await session.leave(); dismiss() } }
             } else {
                 HStack(spacing: Space.s16) {
-                    IconButton(session.muted ? Symbol.micOff : Symbol.micOn, label: session.muted ? "Unmute" : "Mute") {
+                    IconButton(session.muted ? Symbol.micOff : Symbol.micOn, label: session.muted ? "Unmute" : "Mute", bundle: .module) {
                         Task { await session.toggleMute() }
                     }
                     RoutePicker().frame(width: Size.hitTarget, height: Size.hitTarget)
-                    DestructiveButton("Leave", confirmTitle: "Leave voice", consequence: isConvoy ? "You'll stop hearing the convoy." : "You'll stop hearing the channel.") {
+                    DestructiveButton("Leave", confirmTitle: "Leave voice", consequence: isConvoy ? "You'll stop hearing the convoy." : "You'll stop hearing the channel.", bundle: .module) {
                         Task { await session.leave(); dismiss() }
                     }
                 }

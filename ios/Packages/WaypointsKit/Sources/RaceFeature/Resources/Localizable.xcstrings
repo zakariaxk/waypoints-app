@@ -1,6 +1,39 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ hp": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hp"
+          }
+        }
+      }
+    },
+    "%@ hp supercharged": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hp con supercargador"
+          }
+        }
+      }
+    },
+    "%@ hp turbo": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hp turbo"
+          }
+        }
+      }
+    },
     "%@ of 3 lit": {
       "extractionState": "manual",
       "localizations": {
@@ -30,6 +63,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ rpm, cambia ya"
+          }
+        }
+      }
+    },
+    "%@ · %@ mods": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %@ mods"
+          }
+        }
+      }
+    },
+    "%@ · %f mods": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %f mods"
+          }
+        }
+      }
+    },
+    "%@ · %lld mods": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %lld mods"
+          }
+        }
+      }
+    },
+    "%@ · stock": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · de serie"
           }
         }
       }
@@ -67,6 +144,39 @@
         }
       }
     },
+    "%f hp": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%f hp"
+          }
+        }
+      }
+    },
+    "%f hp supercharged": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%f hp con supercargador"
+          }
+        }
+      }
+    },
+    "%f hp turbo": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%f hp turbo"
+          }
+        }
+      }
+    },
     "%f of 3 lit": {
       "extractionState": "manual",
       "localizations": {
@@ -96,6 +206,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "%f rpm, cambia ya"
+          }
+        }
+      }
+    },
+    "%f · %@ mods": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%f · %@ mods"
+          }
+        }
+      }
+    },
+    "%f · %f mods": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%f · %f mods"
+          }
+        }
+      }
+    },
+    "%f · %lld mods": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%f · %lld mods"
+          }
+        }
+      }
+    },
+    "%f · stock": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%f · de serie"
           }
         }
       }
@@ -133,6 +287,39 @@
         }
       }
     },
+    "%lld hp": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld hp"
+          }
+        }
+      }
+    },
+    "%lld hp supercharged": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld hp con supercargador"
+          }
+        }
+      }
+    },
+    "%lld hp turbo": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld hp turbo"
+          }
+        }
+      }
+    },
     "%lld of 3 lit": {
       "extractionState": "manual",
       "localizations": {
@@ -162,6 +349,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld rpm, cambia ya"
+          }
+        }
+      }
+    },
+    "%lld · %@ mods": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld · %@ mods"
+          }
+        }
+      }
+    },
+    "%lld · %f mods": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld · %f mods"
+          }
+        }
+      }
+    },
+    "%lld · %lld mods": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld · %lld mods"
+          }
+        }
+      }
+    },
+    "%lld · stock": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld · de serie"
           }
         }
       }
@@ -199,13 +430,13 @@
         }
       }
     },
-    "All ten house cars are open.": {
+    "All ten rungs are open.": {
       "extractionState": "manual",
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los diez coches de la casa están abiertos."
+            "value": "Los diez peldaños están abiertos."
           }
         }
       }
@@ -232,101 +463,101 @@
         }
       }
     },
-    "Beat house car %@ to open house car %@.": {
+    "Beat rung %@ to open rung %@.": {
       "extractionState": "manual",
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gana al coche de la casa %@ para abrir el coche de la casa %@."
+            "value": "Gana el peldaño %@ para abrir el peldaño %@."
           }
         }
       }
     },
-    "Beat house car %@ to open house car %f.": {
+    "Beat rung %@ to open rung %f.": {
       "extractionState": "manual",
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gana al coche de la casa %@ para abrir el coche de la casa %f."
+            "value": "Gana el peldaño %@ para abrir el peldaño %f."
           }
         }
       }
     },
-    "Beat house car %@ to open house car %lld.": {
+    "Beat rung %@ to open rung %lld.": {
       "extractionState": "manual",
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gana al coche de la casa %@ para abrir el coche de la casa %lld."
+            "value": "Gana el peldaño %@ para abrir el peldaño %lld."
           }
         }
       }
     },
-    "Beat house car %f to open house car %@.": {
+    "Beat rung %f to open rung %@.": {
       "extractionState": "manual",
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gana al coche de la casa %f para abrir el coche de la casa %@."
+            "value": "Gana el peldaño %f para abrir el peldaño %@."
           }
         }
       }
     },
-    "Beat house car %f to open house car %f.": {
+    "Beat rung %f to open rung %f.": {
       "extractionState": "manual",
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gana al coche de la casa %f para abrir el coche de la casa %f."
+            "value": "Gana el peldaño %f para abrir el peldaño %f."
           }
         }
       }
     },
-    "Beat house car %f to open house car %lld.": {
+    "Beat rung %f to open rung %lld.": {
       "extractionState": "manual",
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gana al coche de la casa %f para abrir el coche de la casa %lld."
+            "value": "Gana el peldaño %f para abrir el peldaño %lld."
           }
         }
       }
     },
-    "Beat house car %lld to open house car %@.": {
+    "Beat rung %lld to open rung %@.": {
       "extractionState": "manual",
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gana al coche de la casa %lld para abrir el coche de la casa %@."
+            "value": "Gana el peldaño %lld para abrir el peldaño %@."
           }
         }
       }
     },
-    "Beat house car %lld to open house car %f.": {
+    "Beat rung %lld to open rung %f.": {
       "extractionState": "manual",
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gana al coche de la casa %lld para abrir el coche de la casa %f."
+            "value": "Gana el peldaño %lld para abrir el peldaño %f."
           }
         }
       }
     },
-    "Beat house car %lld to open house car %lld.": {
+    "Beat rung %lld to open rung %lld.": {
       "extractionState": "manual",
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gana al coche de la casa %lld para abrir el coche de la casa %lld."
+            "value": "Gana el peldaño %lld para abrir el peldaño %lld."
           }
         }
       }
@@ -503,39 +734,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verde"
-          }
-        }
-      }
-    },
-    "House car %@ is open.": {
-      "extractionState": "manual",
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El coche de la casa %@ está abierto."
-          }
-        }
-      }
-    },
-    "House car %f is open.": {
-      "extractionState": "manual",
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El coche de la casa %f está abierto."
-          }
-        }
-      }
-    },
-    "House car %lld is open.": {
-      "extractionState": "manual",
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El coche de la casa %lld está abierto."
           }
         }
       }
@@ -804,6 +1002,72 @@
         }
       }
     },
+    "Rung %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peldaño %@"
+          }
+        }
+      }
+    },
+    "Rung %@ is open.": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El peldaño %@ está abierto."
+          }
+        }
+      }
+    },
+    "Rung %f": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peldaño %f"
+          }
+        }
+      }
+    },
+    "Rung %f is open.": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El peldaño %f está abierto."
+          }
+        }
+      }
+    },
+    "Rung %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peldaño %lld"
+          }
+        }
+      }
+    },
+    "Rung %lld is open.": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El peldaño %lld está abierto."
+          }
+        }
+      }
+    },
     "Share": {
       "extractionState": "manual",
       "localizations": {
@@ -1042,6 +1306,72 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tu mejor pasada"
+          }
+        }
+      }
+    },
+    "all-wheel-drive": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tracción integral"
+          }
+        }
+      }
+    },
+    "automatic": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "automática"
+          }
+        }
+      }
+    },
+    "four-wheel-drive": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tracción 4x4"
+          }
+        }
+      }
+    },
+    "front-drive": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tracción delantera"
+          }
+        }
+      }
+    },
+    "manual": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "manual"
+          }
+        }
+      }
+    },
+    "rear-drive": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tracción trasera"
           }
         }
       }

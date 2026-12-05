@@ -150,10 +150,10 @@ struct Lobby: View {
                     let est = estimate(base: spec, mods: (build?.mods ?? car.mods).compactMap(ModCatalog.mod))
                     VStack(alignment: .leading, spacing: Space.s12) {
                         Text(verbatim: car.nickname ?? car.fullLabel).typeStyle(.title).foregroundStyle(Color.chalk)
-                        Readout(Format.number((est.quarterET.lowerBound + est.quarterET.upperBound) / 2, fractionDigits: 1), unit: "s", label: "EST. ¼ MILE",
+                        Readout(Format.range(est.quarterET, fractionDigits: 1), unit: "s", label: "EST. ¼ MILE", bundle: .module,
                                 token: .readoutL,
                                 range: .init(low: est.quarterET.lowerBound, high: est.quarterET.upperBound, bounds: 8...18))
-                            .frame(maxWidth: Size.row * 3, alignment: .leading)
+                            .frame(maxWidth: Size.row * 5, alignment: .leading)
                         if !builds.isEmpty { buildMenu }
                     }
                     .padding(Space.s16)
@@ -162,7 +162,7 @@ struct Lobby: View {
                     .padding(.horizontal, Space.margin)
                     .padding(.top, Space.s16)
                     CarOfWeekSection(env: env)
-                    SectionLabel("OPPONENT")
+                    SectionLabel("OPPONENT", bundle: .module)
                     if let best { opponentRow(.ghost(best)) }
                     ForEach(friendRuns, id: \.self) { opponentRow($0) }
                     if let bench { opponentRow(.bench(bench)) }
@@ -172,7 +172,7 @@ struct Lobby: View {
                             showsDivider: false, trailing: { Disclosure() })
                     }
                     .buttonStyle(RowButtonStyle())
-                    SectionLabel("LADDER")
+                    SectionLabel("LADDER", bundle: .module)
                     ForEach(Ladder.cars.prefix(openRung + 1)) { opponentRow(.house($0)) }
                     Group {
                         if openRung + 1 < Ladder.cars.count {
@@ -184,14 +184,14 @@ struct Lobby: View {
                     .typeStyle(.foot).foregroundStyle(Color.dust)
                     .padding(.horizontal, Space.margin)
                     .padding(.top, Space.s8)
-                    SectionLabel("TREE")
+                    SectionLabel("TREE", bundle: .module)
                     VStack(alignment: .leading, spacing: Space.s8) {
                         SegmentedSwitch(selection: $tree, options: [(value: TreeKind.sportsman, title: "Sportsman"),
-                                                                   (value: TreeKind.pro, title: "Pro")])
+                                                                   (value: TreeKind.pro, title: "Pro")], bundle: .module)
                         Text(verbatim: tree.detail).typeStyle(.foot).foregroundStyle(Color.dust)
-                        PrimaryButton("Stage") { running = true }.disabled(opponent == nil)
+                        PrimaryButton("Stage", bundle: .module) { running = true }.disabled(opponent == nil)
                             .padding(.top, Space.s24)
-                        if !past.isEmpty { QuietButton("Past runs") { showPast = true }.frame(maxWidth: .infinity) }
+                        if !past.isEmpty { QuietButton("Past runs", bundle: .module) { showPast = true }.frame(maxWidth: .infinity) }
                     }
                     .padding(.horizontal, Space.margin)
                 } else if car != nil {
@@ -507,9 +507,9 @@ struct RunView: View {
                     .overlay {
                         if model.paused {
                             VStack(spacing: Space.s12) {
-                                PrimaryButton("Resume") { model.paused = false; model.synth.setMuted(false) }
-                                SecondaryButton("Restart") { restart() }
-                                QuietButton("Quit") { dismiss() }
+                                PrimaryButton("Resume", bundle: .module) { model.paused = false; model.synth.setMuted(false) }
+                                SecondaryButton("Restart", bundle: .module) { restart() }
+                                QuietButton("Quit", bundle: .module) { dismiss() }
                             }
                             .frame(maxWidth: Size.row * 5)
                             .padding(Space.s24)
@@ -678,11 +678,11 @@ struct TimeSlip: View {
                         .typeStyle(.bodyStrong).foregroundStyle(Color.chalk)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                PrimaryButton("Run again", action: again)
+                PrimaryButton("Run again", bundle: .module, action: again)
                 if weekly {
-                    SecondaryButton("Done", action: close)
+                    SecondaryButton("Done", bundle: .module, action: close)
                 } else {
-                    SecondaryButton("Change opponent", action: close)
+                    SecondaryButton("Change opponent", bundle: .module, action: close)
                 }
                 if let image = ImageRenderer(content: slip.frame(width: Size.row * 6)).uiImage {
                     ShareLink(item: Image(uiImage: image), preview: SharePreview(Text("Virtual run · Waypoints", bundle: .module), image: Image(uiImage: image))) {

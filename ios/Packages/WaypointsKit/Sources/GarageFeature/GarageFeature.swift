@@ -200,7 +200,7 @@ struct ProfileScreen: View {
             if own {
                 if ctx.registry.canOpen(.activity) {
                     ToolbarItem(placement: .topBarTrailing) {
-                        IconButton("bell", label: activityUnread > 0 ? LocalizedStringKey("Activity, new") : LocalizedStringKey("Activity")) { ctx.env.router.open(.activity) }
+                        IconButton("bell", label: activityUnread > 0 ? LocalizedStringKey("Activity, new") : LocalizedStringKey("Activity"), bundle: .module) { ctx.env.router.open(.activity) }
                             .overlay(alignment: .topTrailing) {
                                 if activityUnread > 0 {
                                     Circle().fill(Color.sodium).frame(width: Space.s8, height: Space.s8).padding(Space.s8)
@@ -209,7 +209,7 @@ struct ProfileScreen: View {
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    IconButton("person.badge.plus", label: "Friend requests") { showFriends = true }
+                    IconButton("person.badge.plus", label: "Friend requests", bundle: .module) { showFriends = true }
                         .accessibilityValue(model.requests > 0 ? Text("\(model.requests) new", bundle: .module) : Text(verbatim: ""))
                         .overlay(alignment: .topTrailing) {
                             if model.requests > 0 {
@@ -219,7 +219,7 @@ struct ProfileScreen: View {
                         }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    IconButton(Symbol.settings, label: "Settings") { ctx.env.router.open(.settings) }
+                    IconButton(Symbol.settings, label: "Settings", bundle: .module) { ctx.env.router.open(.settings) }
                 }
             } else if let p = model.profile {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -266,7 +266,7 @@ struct ProfileScreen: View {
                 count(Set(model.spots.map(\.catalogModelID)).count, Text("spotted", bundle: .module))
             }
             .padding(.vertical, Space.s8)
-            if own { SecondaryButton("Edit profile") { editing = true } }
+            if own { SecondaryButton("Edit profile", bundle: .module) { editing = true } }
         }
         .padding(.horizontal, Space.margin)
         .padding(.top, Space.s16)
@@ -293,7 +293,7 @@ struct ProfileScreen: View {
             case (.pending?, false): "Accept"
             default: "Add friend"
             }
-            PrimaryButton(title, isLoading: busy) {
+            PrimaryButton(title, bundle: .module, isLoading: busy) {
                 guard !busy else { return }
                 busy = true
                 Task {
@@ -311,7 +311,7 @@ struct ProfileScreen: View {
                 }
             }
             .disabled(status?.status == .accepted || (status?.status == .pending && status?.requesterID == model.me))
-            SecondaryButton(model.following ? "Following" : "Follow") {
+            SecondaryButton(model.following ? "Following" : "Follow", bundle: .module) {
                 Task {
                     do {
                         if model.following { try await ctx.env.posts.unfollow(p.userID) } else { try await ctx.env.posts.follow(p.userID) }
@@ -319,7 +319,7 @@ struct ProfileScreen: View {
                     } catch { toast = ToastMessage(Text(GarageCopy.failed)) }
                 }
             }
-            IconButton(Symbol.comment, label: "Message") {
+            IconButton(Symbol.comment, label: "Message", bundle: .module) {
                 Task {
                     if let t = try? await ctx.env.messages.openThread(with: p.userID, listing: nil) { ctx.env.router.open(.thread(t.id)) } else {
                         toast = ToastMessage(Text(GarageCopy.failed))
@@ -380,17 +380,17 @@ struct ProfileScreen: View {
 
     @ViewBuilder private var carsSection: some View {
         HStack(spacing: 0) {
-            SectionLabel("CARS")
+            SectionLabel("CARS", bundle: .module)
             if own && !model.cars.isEmpty {
                 // GAR-22: share the whole garage as a card; only your own garage shares.
-                IconButton(Symbol.share, label: "Share garage") { shareGarage() }
+                IconButton(Symbol.share, label: "Share garage", bundle: .module) { shareGarage() }
                     .padding(.trailing, Space.margin)
             }
         }
         if model.cars.isEmpty && own {
             VStack(alignment: .leading, spacing: Space.s12) {
                 Text("Your garage is empty.", bundle: .module).typeStyle(.body).foregroundStyle(Color.dust)
-                PrimaryButton("Add your car") { ctx.env.router.open(.vehiclePicker(forCar: nil)) }
+                PrimaryButton("Add your car", bundle: .module) { ctx.env.router.open(.vehiclePicker(forCar: nil)) }
             }
             .padding(.horizontal, Space.margin)
         }
@@ -405,13 +405,13 @@ struct ProfileScreen: View {
                 .padding(.horizontal, Space.margin).padding(.top, Space.s8)
         }
         if own && !model.cars.isEmpty {
-            SecondaryButton("Add a car") { ctx.env.router.open(.vehiclePicker(forCar: nil)) }
+            SecondaryButton("Add a car", bundle: .module) { ctx.env.router.open(.vehiclePicker(forCar: nil)) }
                 .padding(.horizontal, Space.margin).padding(.top, Space.s16)
         }
     }
 
     @ViewBuilder private var spottedSection: some View {
-        SectionLabel("SPOTTED")
+        SectionLabel("SPOTTED", bundle: .module)
         let byMake = Dictionary(grouping: model.spots, by: \.make).sorted { $0.value.count > $1.value.count }
         ForEach(byMake.prefix(5), id: \.key) { make, spots in
             Row(Text(verbatim: make), trailing: { Text(verbatim: "\(spots.count)").typeStyle(.readoutS) })
@@ -423,7 +423,7 @@ struct ProfileScreen: View {
     }
 
     @ViewBuilder private var postsSection: some View {
-        SectionLabel("POSTS")
+        SectionLabel("POSTS", bundle: .module)
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.s2), count: 3), spacing: Space.s2) {
             ForEach(model.posts) { post in
                 Button { ctx.env.router.open(.post(post.id)) } label: {
@@ -498,7 +498,7 @@ struct PickerSheet: View {
             }
             .navigationTitle(editing == nil ? Text("Add a car", bundle: .module) : Text("Edit car", bundle: .module))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarLeading) { QuietButton("Cancel") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .topBarLeading) { QuietButton("Cancel", bundle: .module) { dismiss() } } }
         }
         .task { icon = (try? await ctx.env.profiles.myProfile().markerIcon) ?? "coupe" }
     }
@@ -559,7 +559,7 @@ struct SpottedView: View {
                     HStack(spacing: 0) {
                         SectionLabel(verbatim: model.uppercased())
                         // SPOT-7: share the model's collection as a card.
-                        IconButton(Symbol.share, label: "Share collection") { share(model: model, shots: shots) }
+                        IconButton(Symbol.share, label: "Share collection", bundle: .module) { share(model: model, shots: shots) }
                             .padding(.trailing, Space.margin)
                     }
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.s2), count: 3), spacing: Space.s2) {

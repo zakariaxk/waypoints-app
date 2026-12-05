@@ -8,16 +8,19 @@ public struct Field: View {
     private let label: LocalizedStringKey
     @Binding private var text: String
     private let prompt: LocalizedStringKey?
+    private let bundle: Bundle?
     private let limit: Int?
     private let error: Text?
     private let axis: Axis
     @ScaledMetric(relativeTo: .body) private var minHeight = Size.control
 
-    public init(_ label: LocalizedStringKey, text: Binding<String>, prompt: LocalizedStringKey? = nil,
+    /// - Parameter bundle: where `label` and `prompt` are looked up; pass `.module` from a feature module.
+    public init(_ label: LocalizedStringKey, text: Binding<String>, prompt: LocalizedStringKey? = nil, bundle: Bundle? = nil,
                 limit: Int? = nil, error: Text? = nil, axis: Axis = .horizontal) {
         self.label = label
         self._text = text
         self.prompt = prompt
+        self.bundle = bundle
         self.limit = limit
         self.error = error
         self.axis = axis
@@ -32,7 +35,7 @@ public struct Field: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: Space.s8) {
             HStack {
-                Text(label).typeStyle(.foot).foregroundStyle(Color.dust)
+                Text(label, bundle: bundle).typeStyle(.foot).foregroundStyle(Color.dust)
                 Spacer()
                 if let remaining {
                     Text(verbatim: "\(remaining)")
@@ -41,8 +44,8 @@ public struct Field: View {
                         .accessibilityLabel(Text("\(remaining) characters left", bundle: .module))
                 }
             }
-            TextField(text: $text, prompt: prompt.map { Text($0).foregroundStyle(Color.gravel) }, axis: axis) {
-                Text(label)
+            TextField(text: $text, prompt: prompt.map { Text($0, bundle: bundle).foregroundStyle(Color.gravel) }, axis: axis) {
+                Text(label, bundle: bundle)
             }
             .typeStyle(.body)
             .foregroundStyle(Color.chalk)
@@ -66,13 +69,22 @@ public struct Field: View {
 
 /// A filter or single-choice chip. 32 pt, `r6`; selected is `sodiumDim` with `sodium` text.
 public struct Chip: View {
-    private let title: LocalizedStringKey
+    private let title: Text
     private let isSelected: Bool
     private let action: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .subheadline) private var height = Size.chip
 
-    public init(_ title: LocalizedStringKey, isSelected: Bool, action: @escaping () -> Void) {
+    public init(_ title: LocalizedStringKey, bundle: Bundle? = nil, isSelected: Bool, action: @escaping () -> Void) {
+        self.init(title: Text(title, bundle: bundle), isSelected: isSelected, action: action)
+    }
+
+    /// User data shown as written: road, loop, car, team, or paint names.
+    public init(verbatim title: String, isSelected: Bool, action: @escaping () -> Void) {
+        self.init(title: Text(verbatim: title), isSelected: isSelected, action: action)
+    }
+
+    private init(title: Text, isSelected: Bool, action: @escaping () -> Void) {
         self.title = title
         self.isSelected = isSelected
         self.action = action
@@ -80,7 +92,7 @@ public struct Chip: View {
 
     public var body: some View {
         Button(action: action) {
-            Text(title)
+            title
                 .typeStyle(.sub)
                 .foregroundStyle(isSelected ? Color.sodium : Color.chalk)
                 .padding(.horizontal, Space.s12)
@@ -100,14 +112,16 @@ public struct Chip: View {
 /// Up to three options with an underline indicator that slides with `quick`.
 public struct SegmentedSwitch<Value: Hashable>: View {
     private let options: [(value: Value, title: LocalizedStringKey)]
+    private let bundle: Bundle?
     @Binding private var selection: Value
     @Namespace private var namespace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    public init(selection: Binding<Value>, options: [(value: Value, title: LocalizedStringKey)]) {
+    public init(selection: Binding<Value>, options: [(value: Value, title: LocalizedStringKey)], bundle: Bundle? = nil) {
         precondition(options.count <= 3, "SegmentedSwitch holds at most three options (plan 9.9)")
         self._selection = selection
         self.options = options
+        self.bundle = bundle
     }
 
     public var body: some View {
@@ -119,7 +133,7 @@ public struct SegmentedSwitch<Value: Hashable>: View {
                     withMotion(.quick, reduceMotion: reduceMotion) { selection = option.value }
                 } label: {
                     VStack(spacing: Space.s4) {
-                        Text(option.title)
+                        Text(option.title, bundle: bundle)
                             .typeStyle(.bodyStrong)
                             .foregroundStyle(isSelected ? Color.chalk : Color.dust)
                         ZStack {
@@ -158,7 +172,7 @@ private struct InputsPreview: View {
             Field("Email", text: .constant("maya@"), error: Text(verbatim: "Enter the full address, like name@example.com."))
             HStack(spacing: Space.s8) {
                 ForEach(["All", "Friends", "Team"], id: \.self) { name in
-                    Chip(LocalizedStringKey(name), isSelected: filter == name) { filter = name }
+                    Chip(verbatim: name, isSelected: filter == name) { filter = name }
                 }
             }
             SegmentedSwitch(selection: $mode, options: [(0, "Following"), (1, "Nearby"), (2, "Showdown")])

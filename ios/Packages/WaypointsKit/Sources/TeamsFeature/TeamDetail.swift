@@ -84,13 +84,13 @@ struct TeamDetail: View {
                     VStack(spacing: Space.s12) {
                         if let error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
                         if t.ownerID == model.me {
-                            Field("Type the team name to delete it", text: $typed)
-                            DestructiveButton("Delete team", confirmTitle: "Delete team", consequence: "Channels, roles, and messages are deleted.") {
+                            Field("Type the team name to delete it", text: $typed, bundle: .module)
+                            DestructiveButton("Delete team", confirmTitle: "Delete team", consequence: "Channels, roles, and messages are deleted.", bundle: .module) {
                                 act { try await model.env.teams.deleteTeam(teamID); model.selected = nil; await model.load(); dismiss() }
                             }
                             .disabled(typed != t.name)
                         } else {
-                            DestructiveButton("Leave team", confirmTitle: "Leave team", consequence: "You'll need an invite to come back to a private team.") {
+                            DestructiveButton("Leave team", confirmTitle: "Leave team", consequence: "You'll need an invite to come back to a private team.", bundle: .module) {
                                 act { try await model.env.teams.leave(teamID); model.selected = nil; await model.load(); dismiss() }
                             }
                         }
@@ -133,7 +133,7 @@ struct TeamDetail: View {
 
     private var channelsSection: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SectionLabel("CHANNELS")
+            SectionLabel("CHANNELS", bundle: .module)
             ForEach(model.channels) { c in
                 let muted = model.isMuted(.channel(c.id))
                 Menu {
@@ -156,9 +156,9 @@ struct TeamDetail: View {
                 .buttonStyle(RowButtonStyle())
             }
             HStack(alignment: .bottom, spacing: Space.s12) {
-                Field("New channel", text: $newChannel, prompt: "lowercase-with-hyphens", limit: 30)
+                Field("New channel", text: $newChannel, prompt: "lowercase-with-hyphens", bundle: .module, limit: 30)
                     .textInputAutocapitalization(.never)
-                SecondaryButton("Add") {
+                SecondaryButton("Add", bundle: .module) {
                     let name = TeamsRules.channelName(newChannel)
                     newChannel = ""
                     guard !name.isEmpty else { return }
@@ -172,7 +172,7 @@ struct TeamDetail: View {
 
     private var rolesSection: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SectionLabel("ROLES")
+            SectionLabel("ROLES", bundle: .module)
             ForEach(roles) { r in
                 Button { editingRole = r } label: {
                     Row(Text(verbatim: r.name), subtitle: Text(verbatim: TeamsRules.summary(r.permissions)), leading: {
@@ -267,11 +267,11 @@ struct EditTeam: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.s16) {
                     IconPicker(model: model, team: draft, photo: $photo, iconPath: $iconPath)
-                    Field("Name", text: $name, limit: 40)
-                    Field("About", text: $about, limit: 300, axis: .vertical)
+                    Field("Name", text: $name, bundle: .module, limit: 40)
+                    Field("About", text: $about, bundle: .module, limit: 300, axis: .vertical)
                     Row(Text("Anyone can find and join", bundle: .module), showsDivider: false, trailing: { Toggle(isOn: $isPublic) { Text("Anyone can find and join", bundle: .module) }.labelsHidden().tint(.sodium) })
                     if let error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
-                    PrimaryButton("Save", isLoading: working) {
+                    PrimaryButton("Save", bundle: .module, isLoading: working) {
                         working = true
                         error = nil
                         let t = draft
@@ -337,8 +337,8 @@ struct RoleEditor: View {
         Sheet(isNew ? Text("New role", bundle: .module) : Text("Edit role", bundle: .module)) {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.s16) {
-                    Field("Name", text: $role.name, limit: 30)
-                    SectionLabel("COLOR")
+                    Field("Name", text: $role.name, bundle: .module, limit: 30)
+                    SectionLabel("COLOR", bundle: .module)
                     HStack(spacing: Space.s12) {
                         ForEach(swatches) { s in
                             Button { role.colorHex = s.hex } label: {
@@ -351,7 +351,7 @@ struct RoleEditor: View {
                             .accessibilityAddTraits(role.colorHex == s.hex ? .isSelected : [])
                         }
                     }
-                    SectionLabel("PERMISSIONS")
+                    SectionLabel("PERMISSIONS", bundle: .module)
                     VStack(spacing: 0) {
                         ForEach(Array(permissionRows.enumerated()), id: \.offset) { _, p in
                             Row(Text(p.1, bundle: .module), subtitle: Text(p.2, bundle: .module), trailing: {
@@ -365,7 +365,7 @@ struct RoleEditor: View {
                     }
                     .disabled(isTop)
                     if let error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
-                    PrimaryButton("Save role", isLoading: working) {
+                    PrimaryButton("Save role", bundle: .module, isLoading: working) {
                         run {
                             // SAFE-4: same client-side word check as posts, listings, and messages.
                             if case .blocked = await model.env.safety.check(role.name) { throw RoleBlocked() }
@@ -376,7 +376,7 @@ struct RoleEditor: View {
                     }
                     .disabled(role.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     if !isNew && !isTop {
-                        DestructiveButton("Delete role", confirmTitle: "Delete role", consequence: "Members with this role keep their place in the team without it.") {
+                        DestructiveButton("Delete role", confirmTitle: "Delete role", consequence: "Members with this role keep their place in the team without it.", bundle: .module) {
                             let id = role.id
                             run { try await model.env.teams.deleteRole(id) }
                         }
@@ -462,7 +462,7 @@ struct TeamGarage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let cars, !cars.isEmpty {
-                SectionLabel("GARAGE")
+                SectionLabel("GARAGE", bundle: .module)
                 ScrollView(.horizontal) {
                     HStack(spacing: Space.s8) {
                         ForEach(cars) { chip($0) }

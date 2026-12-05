@@ -12,6 +12,17 @@
         }
       }
     },
+    "Seed photos": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotos de muestra"
+          }
+        }
+      }
+    },
     "Signed out": {
       "extractionState": "manual",
       "localizations": {

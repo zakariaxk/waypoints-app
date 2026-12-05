@@ -57,7 +57,7 @@ struct LoopsList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SectionLabel("LOOPS")
+            SectionLabel("LOOPS", bundle: .module)
             if let loops = store.loops {
                 if loops.isEmpty {
                     Text("No loops yet. Group your saved roads into one drive.", bundle: .module)
@@ -76,7 +76,7 @@ struct LoopsList: View {
             } else if store.failed {
                 VStack(alignment: .leading, spacing: Space.s8) {
                     Text("Couldn't load your loops.", bundle: .module).typeStyle(.foot).foregroundStyle(Color.dust)
-                    SecondaryButton("Try again") { Task { await store.load(env) } }
+                    SecondaryButton("Try again", bundle: .module) { Task { await store.load(env) } }
                 }
                 .padding(.horizontal, Space.margin)
             } else {
@@ -139,7 +139,7 @@ struct AddToLoop: View {
                         .padding(.horizontal, -Space.margin)
                     } else if failed {
                         Text("Couldn't load your loops.", bundle: .module).typeStyle(.body).foregroundStyle(Color.dust)
-                        SecondaryButton("Try again") { Task { await load() } }
+                        SecondaryButton("Try again", bundle: .module) { Task { await load() } }
                     } else {
                         SkeletonRow(hasLeading: false)
                     }
@@ -210,7 +210,7 @@ struct LoopDetail: View {
             HStack(spacing: 0) {
                 if let loop {
                     // ROAD-8: share the loop as a card.
-                    IconButton(Symbol.share, label: "Share loop") { share(loop) }
+                    IconButton(Symbol.share, label: "Share loop", bundle: .module) { share(loop) }
                 }
                 if let loop, !mine, !blocked {
                     Menu {
@@ -229,7 +229,7 @@ struct LoopDetail: View {
                         content(loop)
                     } else if failed {
                         Text("Couldn't load this loop. It may have been deleted.", bundle: .module).typeStyle(.body).foregroundStyle(Color.dust)
-                        SecondaryButton("Try again") { Task { await load() } }
+                        SecondaryButton("Try again", bundle: .module) { Task { await load() } }
                     } else {
                         SkeletonRow(hasLeading: false)
                     }
@@ -253,7 +253,7 @@ struct LoopDetail: View {
 
     @ViewBuilder private func content(_ loop: RoadLoop) -> some View {
         let total = Units.length(roads.reduce(0) { $0 + $1.lengthMeters })
-        Readout(total.value, unit: total.unit, label: "TOTAL LENGTH")
+        Readout(total.value, unit: total.unit, label: "TOTAL LENGTH", bundle: .module)
         if drivenCount > 0 {
             Text("You've driven this loop \(drivenCount)×", bundle: .module)
                 .typeStyle(.sub).foregroundStyle(Color.dust)
@@ -270,13 +270,13 @@ struct LoopDetail: View {
             }
             .padding(.horizontal, -Space.margin)
             HStack(spacing: Space.s12) {
-                PrimaryButton("Drive it") {
+                PrimaryButton("Drive it", bundle: .module) {
                     let path = Polyline.joined(roads)
                     guard path.count > 1 else { return }
                     dismiss()
                     env.router.open(.navigatePath(path: path, name: loop.name))
                 }
-                SecondaryButton("Send to convoy", isLoading: working) { sendToConvoy(loop) }
+                SecondaryButton("Send to convoy", bundle: .module, isLoading: working) { sendToConvoy(loop) }
             }
             Text("Drive it follows the whole loop. Send to convoy starts a convoy with the whole loop as its route.", bundle: .module)
                 .typeStyle(.foot).foregroundStyle(Color.dust)
@@ -289,8 +289,8 @@ struct LoopDetail: View {
             }
         }
         if mine {
-            SecondaryButton("Edit") { editing = true }
-            DestructiveButton("Delete loop", confirmTitle: "Delete loop", consequence: "The loop is removed. Its roads stay.") {
+            SecondaryButton("Edit", bundle: .module) { editing = true }
+            DestructiveButton("Delete loop", confirmTitle: "Delete loop", consequence: "The loop is removed. Its roads stay.", bundle: .module) {
                 Task {
                     do {
                         try await env.roads.deleteLoop(loop.id)
@@ -405,7 +405,7 @@ struct LoopEditor: View {
         Sheet(loop == nil ? Text("New loop", bundle: .module) : Text("Edit loop", bundle: .module)) {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.s16) {
-                    Field("Name", text: $name, prompt: "Like 'Sunday pines loop'", limit: 50)
+                    Field("Name", text: $name, prompt: "Like 'Sunday pines loop'", bundle: .module, limit: 50)
                     Text("In this loop, in order", bundle: .module).typeStyle(.foot).foregroundStyle(Color.dust)
                     if picked.isEmpty {
                         Text("Add a road from your saved roads below.", bundle: .module).typeStyle(.body).foregroundStyle(Color.dust)
@@ -414,18 +414,18 @@ struct LoopEditor: View {
                         HStack(spacing: 0) {
                             Text(verbatim: "\(i + 1). \(r.name)").typeStyle(.bodyStrong).foregroundStyle(Color.chalk)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                            IconButton("chevron.up", label: "Move up") { picked.swapAt(i, i - 1) }
+                            IconButton("chevron.up", label: "Move up", bundle: .module) { picked.swapAt(i, i - 1) }
                                 .accessibilityLabel(Text("Move \(r.name) up", bundle: .module))
                                 .disabled(i == 0)
-                            IconButton("chevron.down", label: "Move down") { picked.swapAt(i, i + 1) }
+                            IconButton("chevron.down", label: "Move down", bundle: .module) { picked.swapAt(i, i + 1) }
                                 .accessibilityLabel(Text("Move \(r.name) down", bundle: .module))
                                 .disabled(i == picked.count - 1)
-                            IconButton(Symbol.delete, label: "Remove from loop") { picked.remove(at: i) }
+                            IconButton(Symbol.delete, label: "Remove from loop", bundle: .module) { picked.remove(at: i) }
                                 .accessibilityLabel(Text("Remove \(r.name) from the loop", bundle: .module))
                         }
                     }
                     let total = Units.length(picked.reduce(0) { $0 + $1.lengthMeters })
-                    Readout(total.value, unit: total.unit, label: "TOTAL LENGTH")
+                    Readout(total.value, unit: total.unit, label: "TOTAL LENGTH", bundle: .module)
                     Text("Your saved roads", bundle: .module).typeStyle(.foot).foregroundStyle(Color.dust)
                     if let saved {
                         let rest = saved.filter { r in !picked.contains { $0.id == r.id } }
@@ -448,12 +448,12 @@ struct LoopEditor: View {
                         .padding(.horizontal, -Space.margin)
                     } else if failed {
                         Text("Couldn't load your saved roads.", bundle: .module).typeStyle(.body).foregroundStyle(Color.dust)
-                        SecondaryButton("Try again") { Task { await loadSaved() } }
+                        SecondaryButton("Try again", bundle: .module) { Task { await loadSaved() } }
                     } else {
                         SkeletonRow(hasLeading: false)
                     }
                     if let error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
-                    PrimaryButton("Save loop", isLoading: saving) { save() }
+                    PrimaryButton("Save loop", bundle: .module, isLoading: saving) { save() }
                         .disabled(name.isEmpty || picked.isEmpty)
                 }
                 .padding(Space.margin)

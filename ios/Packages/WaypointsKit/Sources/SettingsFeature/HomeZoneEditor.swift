@@ -38,8 +38,8 @@ struct HomeZoneEditor: View {
                 .environment(\.colorScheme, .dark)
                 (center == nil ? Text("Tap the map to place the zone.", bundle: .module) : Text("Tap again to move it.", bundle: .module))
                     .typeStyle(.foot).foregroundStyle(Color.dust)
-                Field("Name", text: $name, limit: 20)
-                PrimaryButton("Save zone") {
+                Field("Name", text: $name, bundle: .module, limit: 20)
+                PrimaryButton("Save zone", bundle: .module) {
                     guard let center else { return }
                     onSave(HomeZone(name: name, center: Coordinate(latitude: center.latitude, longitude: center.longitude)))
                     dismiss()

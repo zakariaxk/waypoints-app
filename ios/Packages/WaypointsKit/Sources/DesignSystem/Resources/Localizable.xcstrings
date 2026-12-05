@@ -793,6 +793,17 @@
         }
       }
     },
+    "Closure": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cierre"
+          }
+        }
+      }
+    },
     "Cruise": {
       "extractionState": "manual",
       "localizations": {
@@ -833,6 +844,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Devon"
+          }
+        }
+      }
+    },
+    "E85 fuel": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Combustible E85"
           }
         }
       }
@@ -943,6 +965,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Punto de encuentro"
+          }
+        }
+      }
+    },
+    "Hazard": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peligro"
           }
         }
       }
@@ -1090,6 +1123,17 @@
         }
       }
     },
+    "Police": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Policía"
+          }
+        }
+      }
+    },
     "Post report": {
       "extractionState": "manual",
       "localizations": {
@@ -1097,6 +1141,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Publicar reporte"
+          }
+        }
+      }
+    },
+    "Pothole": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bache"
           }
         }
       }
@@ -1156,6 +1211,17 @@
         }
       }
     },
+    "Red light camera": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cámara de semáforo"
+          }
+        }
+      }
+    },
     "Report posted": {
       "extractionState": "manual",
       "localizations": {
@@ -1163,6 +1229,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reporte publicado"
+          }
+        }
+      }
+    },
+    "Rough road": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carretera irregular"
           }
         }
       }
@@ -1255,6 +1332,28 @@
         }
       }
     },
+    "Speed bump": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resalto"
+          }
+        }
+      }
+    },
+    "Speed camera": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cámara de velocidad"
+          }
+        }
+      }
+    },
     "Start meet": {
       "extractionState": "manual",
       "localizations": {
@@ -1262,6 +1361,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Iniciar encuentro"
+          }
+        }
+      }
+    },
+    "Steep entrance": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entrada empinada"
           }
         }
       }

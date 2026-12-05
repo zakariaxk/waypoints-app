@@ -354,7 +354,7 @@ struct ConvoyLayer: MapLayerProvider {
     @MainActor func detail(for item: MapItem) -> AnyView? {
         AnyView(VStack(alignment: .leading, spacing: Space.s12) {
             Text(verbatim: item.title ?? "").typeStyle(.title).foregroundStyle(Color.chalk)
-            PrimaryButton("Directions") { store.env.router.open(.navigate(to: item.coordinate, name: item.title)) }
+            PrimaryButton("Directions", bundle: .module) { store.env.router.open(.navigate(to: item.coordinate, name: item.title)) }
         }.padding(.horizontal, Space.margin))
     }
 }
@@ -381,11 +381,11 @@ struct ConvoySectionView: View {
                         Text("\(s.memberUIDs.count) drivers", bundle: .module).typeStyle(.foot).foregroundStyle(Color.dust)
                     }
                     Spacer()
-                    QuietButton("Talk") { store.talk() }
+                    QuietButton("Talk", bundle: .module) { store.talk() }
                     if store.isLeader {
-                        QuietButton("End convoy") { confirmEnd = true }
+                        QuietButton("End convoy", bundle: .module) { confirmEnd = true }
                     } else {
-                        QuietButton("Leave") { Task { await store.leave() } }
+                        QuietButton("Leave", bundle: .module) { Task { await store.leave() } }
                     }
                 }
                 .padding(.horizontal, Space.margin)
@@ -398,7 +398,7 @@ struct ConvoySectionView: View {
                 if store.shouldOfferRegroup {
                     VStack(alignment: .leading, spacing: Space.s8) {
                         Text("The group has split. Set a regroup point?", bundle: .module).typeStyle(.body).foregroundStyle(Color.chalk)
-                        SecondaryButton("Set regroup point") { Task { await store.regroup() } }
+                        SecondaryButton("Set regroup point", bundle: .module) { Task { await store.regroup() } }
                     }
                     .padding(Space.margin)
                 }
@@ -406,14 +406,14 @@ struct ConvoySectionView: View {
                     HStack {
                         Text("Regroup at \(store.regroupPlace ?? String(localized: "the pin", bundle: .module))", bundle: .module).typeStyle(.bodyStrong).foregroundStyle(Color.go)
                         Spacer()
-                        QuietButton("Directions") { store.env.router.open(.navigate(to: r.coordinate, name: store.regroupPlace)) }
+                        QuietButton("Directions", bundle: .module) { store.env.router.open(.navigate(to: r.coordinate, name: store.regroupPlace)) }
                         if store.isLeader {
-                            QuietButton("Rolling") { Task { await store.rolling() } }
+                            QuietButton("Rolling", bundle: .module) { Task { await store.rolling() } }
                         }
                     }
                     .padding(.horizontal, Space.margin).padding(.vertical, Space.s8)
                 } else {
-                    QuietButton("Drop a regroup point") { dropping = true }
+                    QuietButton("Drop a regroup point", bundle: .module) { dropping = true }
                         .padding(.horizontal, Space.margin)
                 }
                 if let d = s.destination {
@@ -421,15 +421,15 @@ struct ConvoySectionView: View {
                         Text("Heading to \(d.name)", bundle: .module).typeStyle(.body).foregroundStyle(Color.chalk)
                         Spacer()
                         if store.isLeader {
-                            QuietButton("Change") { changingDestination = true }
+                            QuietButton("Change", bundle: .module) { changingDestination = true }
                         }
                     }
                     .padding(.horizontal, Space.margin).padding(.vertical, Space.s8)
                 } else if store.isLeader {
-                    QuietButton("Set a destination") { changingDestination = true }
+                    QuietButton("Set a destination", bundle: .module) { changingDestination = true }
                         .padding(.horizontal, Space.margin)
                 }
-                SectionLabel("CONVOY")
+                SectionLabel("CONVOY", bundle: .module)
                 ForEach(store.members.sorted { (store.gap($0) ?? 0) < (store.gap($1) ?? 0) }) { m in
                     Row(Text(verbatim: m.name), leading: {
                         // Every row keeps the slot so names line up; only the leader's shows.
@@ -463,7 +463,7 @@ struct ConvoySectionView: View {
                 Spacer()
                 // CNV-15: only the driver who ended it gets the one-tap redo.
                 if store.lastRolled != nil {
-                    QuietButton("Roll again") { Task { await store.rollAgain() } }
+                    QuietButton("Roll again", bundle: .module) { Task { await store.rollAgain() } }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -509,7 +509,7 @@ struct ConvoySheet: View {
                         }
                     }
                     if !friends.isEmpty {
-                        SectionLabel("INVITE FRIENDS").padding(.horizontal, -Space.margin)
+                        SectionLabel("INVITE FRIENDS", bundle: .module).padding(.horizontal, -Space.margin)
                         ScrollView {
                             ForEach(friends) { f in
                                 Button {
@@ -529,21 +529,21 @@ struct ConvoySheet: View {
                         .frame(maxHeight: Size.row * 3)
                         .padding(.horizontal, -Space.margin)
                     }
-                    PrimaryButton(invited.isEmpty ? "Done" : "Invite friends", isLoading: working) {
+                    PrimaryButton(invited.isEmpty ? "Done" : "Invite friends", bundle: .module, isLoading: working) {
                         guard let id = store.state?.id, !invited.isEmpty else { dismiss(); return }
                         let users = Array(invited)
                         run { try await store.env.gateway.inviteToConvoy(id, users: users); dismiss() }
                     }
                 } else if !code.isEmpty || joining {
-                    Field("Code", text: $code, prompt: "6 characters").textInputAutocapitalization(.characters)
+                    Field("Code", text: $code, prompt: "6 characters", bundle: .module).textInputAutocapitalization(.characters)
                     Text("Everyone in the convoy sees your exact location until you leave.", bundle: .module).typeStyle(.sub).foregroundStyle(Color.dust)
-                    PrimaryButton("Join convoy", isLoading: working) {
+                    PrimaryButton("Join convoy", bundle: .module, isLoading: working) {
                         run { try await store.join(code: code); dismiss() }
                     }
                     .disabled(code.count != 6)
                 } else {
-                    Field("Name", text: $name, limit: 40)
-                    Field("Destination", text: $place, prompt: "Optional: where you're headed")
+                    Field("Name", text: $name, bundle: .module, limit: 40)
+                    Field("Destination", text: $place, prompt: "Optional: where you're headed", bundle: .module)
                         .onSubmit { Task { await findDestination() } }
                         // Editing the text after a geocode must drop the resolved point,
                         // or the convoy silently keeps the old destination.
@@ -557,7 +557,7 @@ struct ConvoySheet: View {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: Space.s8) {
                                 ForEach(loops) { loop in
-                                    Chip(LocalizedStringKey(loop.name), isSelected: pickedLoop == loop.id) { pick(loop) }
+                                    Chip(verbatim: loop.name, isSelected: pickedLoop == loop.id) { pick(loop) }
                                 }
                             }
                         }
@@ -565,14 +565,14 @@ struct ConvoySheet: View {
                         .padding(.horizontal, -Space.margin)
                     }
                     Text("Everyone in the convoy sees your exact location until you leave.", bundle: .module).typeStyle(.sub).foregroundStyle(Color.dust)
-                    PrimaryButton("Start convoy", isLoading: working) {
+                    PrimaryButton("Start convoy", bundle: .module, isLoading: working) {
                         run {
                             // No destination yet: resolve the typed place (a loop pick already set it).
                             if destination == nil { await findDestination() }
                             try await store.create(name: name, destination: destination)
                         }
                     }
-                    QuietButton("Join with code") { joining = true }
+                    QuietButton("Join with code", bundle: .module) { joining = true }
                 }
                 if let error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
             }
@@ -646,11 +646,11 @@ struct RegroupSheet: View {
     var body: some View {
         Sheet(Text("Regroup", bundle: .module)) {
             VStack(alignment: .leading, spacing: Space.s16) {
-                Field("Place", text: $place, prompt: "Search for a place")
+                Field("Place", text: $place, prompt: "Search for a place", bundle: .module)
                     .onSubmit { drop(searching: true) }
-                PrimaryButton("Regroup there", isLoading: working) { drop(searching: true) }
+                PrimaryButton("Regroup there", bundle: .module, isLoading: working) { drop(searching: true) }
                     .disabled(place.isEmpty)
-                SecondaryButton("Regroup here") { drop(searching: false) }
+                SecondaryButton("Regroup here", bundle: .module) { drop(searching: false) }
                 if let error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
             }
             .padding(Space.margin)
@@ -692,9 +692,9 @@ struct DestinationSheet: View {
     var body: some View {
         Sheet(Text("Destination", bundle: .module)) {
             VStack(alignment: .leading, spacing: Space.s16) {
-                Field("Place", text: $place, prompt: "Search for a place")
+                Field("Place", text: $place, prompt: "Search for a place", bundle: .module)
                     .onSubmit { set() }
-                PrimaryButton("Set destination", isLoading: working) { set() }
+                PrimaryButton("Set destination", bundle: .module, isLoading: working) { set() }
                     .disabled(place.isEmpty)
                 if let error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
             }

@@ -1,6 +1,270 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ h": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ h"
+          }
+        }
+      }
+    },
+    "%@ min": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ min"
+          }
+        }
+      }
+    },
+    "%@–%@ h": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@–%@ h"
+          }
+        }
+      }
+    },
+    "%@–%@ min": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@–%@ min"
+          }
+        }
+      }
+    },
+    "%@–%f h": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@–%f h"
+          }
+        }
+      }
+    },
+    "%@–%f min": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@–%f min"
+          }
+        }
+      }
+    },
+    "%@–%lld h": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@–%lld h"
+          }
+        }
+      }
+    },
+    "%@–%lld min": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@–%lld min"
+          }
+        }
+      }
+    },
+    "%f h": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%f h"
+          }
+        }
+      }
+    },
+    "%f min": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%f min"
+          }
+        }
+      }
+    },
+    "%f–%@ h": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%f–%@ h"
+          }
+        }
+      }
+    },
+    "%f–%@ min": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%f–%@ min"
+          }
+        }
+      }
+    },
+    "%f–%f h": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%f–%f h"
+          }
+        }
+      }
+    },
+    "%f–%f min": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%f–%f min"
+          }
+        }
+      }
+    },
+    "%f–%lld h": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%f–%lld h"
+          }
+        }
+      }
+    },
+    "%f–%lld min": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%f–%lld min"
+          }
+        }
+      }
+    },
+    "%lld h": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld h"
+          }
+        }
+      }
+    },
+    "%lld min": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min"
+          }
+        }
+      }
+    },
+    "%lld–%@ h": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld–%@ h"
+          }
+        }
+      }
+    },
+    "%lld–%@ min": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld–%@ min"
+          }
+        }
+      }
+    },
+    "%lld–%f h": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld–%f h"
+          }
+        }
+      }
+    },
+    "%lld–%f min": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld–%f min"
+          }
+        }
+      }
+    },
+    "%lld–%lld h": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld–%lld h"
+          }
+        }
+      }
+    },
+    "%lld–%lld min": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld–%lld min"
+          }
+        }
+      }
+    },
     "Add a car to your garage and matching guides show up here, or search every task above.": {
       "extractionState": "manual",
       "localizations": {
@@ -188,17 +452,6 @@
         }
       }
     },
-    "Linked mods": {
-      "extractionState": "manual",
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mods vinculados"
-          }
-        }
-      }
-    },
     "Log to which car?": {
       "extractionState": "manual",
       "localizations": {
@@ -210,13 +463,13 @@
         }
       }
     },
-    "Logged": {
+    "Logged to the build.": {
       "extractionState": "manual",
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Registrado"
+            "value": "Registrado en la build."
           }
         }
       }
@@ -320,6 +573,39 @@
         }
       }
     },
+    "Source: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fuente: %@"
+          }
+        }
+      }
+    },
+    "Source: %f": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fuente: %f"
+          }
+        }
+      }
+    },
+    "Source: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fuente: %lld"
+          }
+        }
+      }
+    },
     "TOOLS": {
       "extractionState": "manual",
       "localizations": {
@@ -353,13 +639,35 @@
         }
       }
     },
-    "Waypoints guide · ": {
+    "Waypoints guide · %@": {
       "extractionState": "manual",
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Guía de Waypoints · "
+            "value": "Guía de Waypoints · %@"
+          }
+        }
+      }
+    },
+    "Waypoints guide · %f": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guía de Waypoints · %f"
+          }
+        }
+      }
+    },
+    "Waypoints guide · %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guía de Waypoints · %lld"
           }
         }
       }
@@ -371,6 +679,138 @@
           "stringUnit": {
             "state": "translated",
             "value": "pastillas de freno, downpipe, alineación"
+          }
+        }
+      }
+    },
+    "est. %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "est. %@"
+          }
+        }
+      }
+    },
+    "est. %@–%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "est. %@–%@"
+          }
+        }
+      }
+    },
+    "est. %@–%f": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "est. %@–%f"
+          }
+        }
+      }
+    },
+    "est. %@–%lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "est. %@–%lld"
+          }
+        }
+      }
+    },
+    "est. %f": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "est. %f"
+          }
+        }
+      }
+    },
+    "est. %f–%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "est. %f–%@"
+          }
+        }
+      }
+    },
+    "est. %f–%f": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "est. %f–%f"
+          }
+        }
+      }
+    },
+    "est. %f–%lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "est. %f–%lld"
+          }
+        }
+      }
+    },
+    "est. %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "est. %lld"
+          }
+        }
+      }
+    },
+    "est. %lld–%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "est. %lld–%@"
+          }
+        }
+      }
+    },
+    "est. %lld–%f": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "est. %lld–%f"
+          }
+        }
+      }
+    },
+    "est. %lld–%lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "est. %lld–%lld"
           }
         }
       }

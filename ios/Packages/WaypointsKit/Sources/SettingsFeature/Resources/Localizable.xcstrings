@@ -815,6 +815,17 @@
         }
       }
     },
+    "Report <thing>": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reportar <thing>"
+          }
+        }
+      }
+    },
     "Save zone": {
       "extractionState": "manual",
       "localizations": {
@@ -958,6 +969,39 @@
         }
       }
     },
+    "Until %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasta %@"
+          }
+        }
+      }
+    },
+    "Until %f": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasta %f"
+          }
+        }
+      }
+    },
+    "Until %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasta %lld"
+          }
+        }
+      }
+    },
     "Until I turn it off": {
       "extractionState": "manual",
       "localizations": {
@@ -965,17 +1009,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hasta que lo desactive"
-          }
-        }
-      }
-    },
-    "Until tomorrow": {
-      "extractionState": "manual",
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hasta mañana"
           }
         }
       }

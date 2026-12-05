@@ -110,7 +110,7 @@ public struct VehiclePicker: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            Field("Search", text: $query, prompt: "Search, like '2019 mustang gt'")
+            Field("Search", text: $query, prompt: "Search, like '2019 mustang gt'", bundle: .module)
                 .padding(.horizontal, Space.margin)
                 .padding(.top, Space.s8)
             breadcrumb
@@ -128,7 +128,7 @@ public struct VehiclePicker: View {
         .haptic(.tick, trigger: tick)
         .toolbar {
             if mode == .full {
-                ToolbarItem(placement: .topBarTrailing) { QuietButton("Use VIN") { showVIN = true } }
+                ToolbarItem(placement: .topBarTrailing) { QuietButton("Use VIN", bundle: .module) { showVIN = true } }
             }
         }
         .sheet(isPresented: $showVIN) { vinSheet }
@@ -206,10 +206,10 @@ public struct VehiclePicker: View {
     private var makeStep: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
             if !popular.isEmpty {
-                SectionLabel("Popular")
+                SectionLabel("Popular", bundle: .module)
                 ForEach(popular) { m in makeRow(m) }
             }
-            SectionLabel("All makes")
+            SectionLabel("All makes", bundle: .module)
             ForEach(allMakes) { m in makeRow(m) }
             unlistedEntry(at: .make)
         }
@@ -233,7 +233,7 @@ public struct VehiclePicker: View {
         return LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(current) { modelRow($0) }
             if !older.isEmpty {
-                SectionLabel("Older models")
+                SectionLabel("Older models", bundle: .module)
                 ForEach(older) { modelRow($0) }
             }
             unlistedEntry(at: .model)
@@ -266,16 +266,16 @@ public struct VehiclePicker: View {
         if unlistedAt == step {
             VStack(spacing: Space.s12) {
                 if step == .make {
-                    Field("Make", text: $draftCar.make, prompt: "Like 'Datsun'", limit: 40)
+                    Field("Make", text: $draftCar.make, prompt: "Like 'Datsun'", bundle: .module, limit: 40)
                 }
-                Field("Model", text: $draftCar.model, prompt: "Like 'Skyline GT-R'", limit: 60)
+                Field("Model", text: $draftCar.model, prompt: "Like 'Skyline GT-R'", bundle: .module, limit: 60)
                 Field(mode == .full ? LocalizedStringKey("Year") : LocalizedStringKey("Year (optional)"),
-                      text: $draftCar.year, prompt: "Like '1999'")
+                      text: $draftCar.year, prompt: "Like '1999'", bundle: .module)
                     .keyboardType(.numberPad)
                 if mode == .full {
-                    Field("Trim (optional)", text: $draftCar.trim, prompt: "Like 'V-Spec'", limit: 40)
+                    Field("Trim (optional)", text: $draftCar.trim, prompt: "Like 'V-Spec'", bundle: .module, limit: 40)
                 }
-                SecondaryButton("Use this") { useUnlisted(at: step) }
+                SecondaryButton("Use this", bundle: .module) { useUnlisted(at: step) }
                     .disabled(!draftReady(at: step))
             }
             .padding(Space.margin)
@@ -336,7 +336,7 @@ public struct VehiclePicker: View {
     private func yearStep(title: LocalizedStringKey) -> some View {
         let options = step == .yearTo ? years.filter { $0 >= (year ?? 0) } : years
         return VStack(alignment: .leading, spacing: 0) {
-            SectionLabel(title)
+            SectionLabel(title, bundle: .module)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: Space.s8) {
                     ForEach(options, id: \.self) { y in
@@ -353,7 +353,7 @@ public struct VehiclePicker: View {
                 .padding(.horizontal, Space.margin)
             }
             if mode == .modelOnly, let make, let model {
-                QuietButton("Any year") {
+                QuietButton("Any year", bundle: .module) {
                     onPick(.model(make: make.name, model: model.name, modelID: model.id, year: nil))
                 }
                 .padding(Space.margin)
@@ -396,8 +396,8 @@ public struct VehiclePicker: View {
             }
             if showManual {
                 VStack(spacing: Space.s12) {
-                    Field("Trim", text: $draftTrim.trim, prompt: "Like 'GT Premium'")
-                    SecondaryButton("Use this") { manualTrim = draftTrim }
+                    Field("Trim", text: $draftTrim.trim, prompt: "Like 'GT Premium'", bundle: .module)
+                    SecondaryButton("Use this", bundle: .module) { manualTrim = draftTrim }
                 }
                 .padding(Space.margin)
             } else {
@@ -438,20 +438,20 @@ public struct VehiclePicker: View {
                 Text("Exact color", bundle: .module).typeStyle(.body).foregroundStyle(Color.chalk)
             }
             .onChange(of: customColor) { useCustom = true }
-            Field("Paint name", text: $paintName, prompt: "Like 'Grabber Blue'", limit: 40)
+            Field("Paint name", text: $paintName, prompt: "Like 'Grabber Blue'", bundle: .module, limit: 40)
             if !paintSuggestions.isEmpty {
                 VStack(alignment: .leading, spacing: Space.s8) {
-                    SectionLabel("Other owners used")
+                    SectionLabel("Other owners used", bundle: .module)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: Space.s8) {
                             ForEach(paintSuggestions, id: \.self) { name in
-                                Chip(LocalizedStringKey(name), isSelected: paintName == name) { paintName = name }
+                                Chip(verbatim: name, isSelected: paintName == name) { paintName = name }
                             }
                         }
                     }
                 }
             }
-            PrimaryButton(actionTitle) { finish() }
+            PrimaryButton(actionTitle, bundle: .module) { finish() }
                 .disabled(family == nil && !useCustom)
         }
         .padding(.horizontal, Space.margin)
@@ -522,12 +522,12 @@ public struct VehiclePicker: View {
     private var vinSheet: some View {
         Sheet(Text("Use VIN", bundle: .module)) {
             VStack(spacing: Space.s16) {
-                Field("VIN", text: $vin, prompt: "17 characters", limit: 17,
+                Field("VIN", text: $vin, prompt: "17 characters", bundle: .module, limit: 17,
                       error: vinError.map { Text(verbatim: $0) })
                 if VINScanner.isAvailable {
-                    SecondaryButton("Scan with the camera") { scanning = true }
+                    SecondaryButton("Scan with the camera", bundle: .module) { scanning = true }
                 }
-                PrimaryButton("Look up", isLoading: vinLoading) {
+                PrimaryButton("Look up", bundle: .module, isLoading: vinLoading) {
                     vinError = nil
                     vinLoading = true
                     Task {
@@ -569,7 +569,7 @@ public struct VehiclePicker: View {
             }
             .ignoresSafeArea()
             .overlay(alignment: .topLeading) {
-                IconButton(Symbol.close, label: "Close", style: .overMap) { scanning = false }.padding(Space.margin)
+                IconButton(Symbol.close, label: "Close", bundle: .module, style: .overMap) { scanning = false }.padding(Space.margin)
             }
         }
     }

@@ -109,7 +109,7 @@ struct GoingSheet: View {
                     })
                     .padding(.horizontal, -Space.margin)
                 }
-                PrimaryButton("I'm going") {
+                PrimaryButton("I'm going", bundle: .module) {
                     onGo(askCar ? car : cars.first?.id, askRemind ? remind : nil)
                     dismiss()
                 }
@@ -356,7 +356,7 @@ struct MeetDiscussion: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s8) {
-            SectionLabel("DISCUSSION")
+            SectionLabel("DISCUSSION", bundle: .module)
             if !loaded {
                 SkeletonRow()
             } else if loadFailed {
@@ -370,8 +370,8 @@ struct MeetDiscussion: View {
                 Text(verbatim: problem).typeStyle(.foot).foregroundStyle(Color.brake)
             }
             HStack(alignment: .bottom, spacing: Space.s8) {
-                Field("Comment", text: $draft, prompt: "Add a comment", limit: 300)
-                IconButton(Symbol.send, label: "Send") {
+                Field("Comment", text: $draft, prompt: "Add a comment", bundle: .module, limit: 300)
+                IconButton(Symbol.send, label: "Send", bundle: .module) {
                     let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !sending, !text.isEmpty else { return }
                     sending = true

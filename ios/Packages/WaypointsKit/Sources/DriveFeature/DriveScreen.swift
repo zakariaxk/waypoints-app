@@ -24,7 +24,7 @@ struct DriveScreen: View {
                 VStack(spacing: Space.s16) {
                     Text("We couldn't put this car on the loop.", bundle: .module)
                         .typeStyle(.body).foregroundStyle(Color.chalk)
-                    QuietButton("Close") { dismiss() }
+                    QuietButton("Close", bundle: .module) { dismiss() }
                 }
             } else {
                 ProgressView()
@@ -66,12 +66,12 @@ private struct DriveView: View {
     private var hud: some View {
         VStack {
             HStack {
-                QuietButton("Close") { dismiss() }
+                QuietButton("Close", bundle: .module) { dismiss() }
                 Spacer()
                 let speed = model.speed
                 Readout(Format.number(speed.value), unit: speed.unit.symbol, token: .readoutL)
                 Spacer()
-                QuietButton("Reset") { model.reset() }
+                QuietButton("Reset", bundle: .module) { model.reset() }
             }
             .padding(.horizontal, Space.margin)
             .padding(.top, Space.s8)

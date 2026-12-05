@@ -131,21 +131,24 @@ private struct BannerModifier: ViewModifier {
 public struct EmptyState: View {
     private let message: LocalizedStringKey
     private let actionTitle: LocalizedStringKey
+    private let bundle: Bundle?
     private let action: () -> Void
 
-    public init(_ message: LocalizedStringKey, actionTitle: LocalizedStringKey, action: @escaping () -> Void) {
+    public init(_ message: LocalizedStringKey, actionTitle: LocalizedStringKey, bundle: Bundle? = nil,
+                action: @escaping () -> Void) {
         self.message = message
         self.actionTitle = actionTitle
+        self.bundle = bundle
         self.action = action
     }
 
     public var body: some View {
         VStack(spacing: Space.s20) {
-            Text(message)
+            Text(message, bundle: bundle)
                 .typeStyle(.body)
                 .foregroundStyle(Color.dust)
                 .multilineTextAlignment(.center)
-            PrimaryButton(actionTitle, action: action)
+            PrimaryButton(actionTitle, bundle: bundle, action: action)
         }
         .padding(.horizontal, Space.margin)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

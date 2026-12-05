@@ -19,7 +19,7 @@ struct NotificationsView: View {
             if systemOff {
                 VStack(alignment: .leading, spacing: Space.s8) {
                     Text("Notifications are off for Waypoints.", bundle: .module).typeStyle(.body).foregroundStyle(Color.chalk)
-                    QuietButton("Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }
+                    QuietButton("Open Settings", bundle: .module) { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }
                 }
                 .padding(Space.margin)
             }

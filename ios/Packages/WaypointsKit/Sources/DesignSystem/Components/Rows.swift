@@ -88,7 +88,7 @@ public struct RowButtonStyle: ButtonStyle {
 /// Section label: `label` text in `dust`, 32 above, 8 below.
 public struct SectionLabel: View {
     private let text: Text
-    public init(_ title: LocalizedStringKey) { text = Text(title) }
+    public init(_ title: LocalizedStringKey, bundle: Bundle? = nil) { text = Text(title, bundle: bundle) }
     public init(verbatim: String) { text = Text(verbatim) }
 
     public var body: some View {

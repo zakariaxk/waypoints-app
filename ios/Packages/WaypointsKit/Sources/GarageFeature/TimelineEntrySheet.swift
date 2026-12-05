@@ -40,8 +40,8 @@ struct TimelineEntrySheet: View {
                 VStack(alignment: .leading, spacing: Space.s16) {
                     DatePicker(selection: $date, displayedComponents: .date) { Text("Date", bundle: .module) }.tint(.sodium)
                         .typeStyle(.body).foregroundStyle(Color.chalk)
-                    Field("What did you do?", text: $title, limit: 60)
-                    Field("Details", text: $details, limit: 500, axis: .vertical)
+                    Field("What did you do?", text: $title, bundle: .module, limit: 60)
+                    Field("Details", text: $details, bundle: .module, limit: 500, axis: .vertical)
                     Button { pick = true } label: {
                         Row(photo == nil ? Text("Add a photo", bundle: .module) : Text("Photo added", bundle: .module), showsDivider: false, trailing: { Disclosure() })
                     }
@@ -55,13 +55,13 @@ struct TimelineEntrySheet: View {
                         })
                     }
                     .buttonStyle(RowButtonStyle())
-                    Field("Cost", text: $cost, prompt: "Optional. Only you see it.").keyboardType(.decimalPad)
+                    Field("Cost", text: $cost, prompt: "Optional. Only you see it.", bundle: .module).keyboardType(.decimalPad)
                     Toggle(isOn: $isPlanned) { Text("Planned", bundle: .module) }.tint(.sodium).typeStyle(.body).foregroundStyle(Color.chalk)
                     Toggle(isOn: $isService) { Text("Service", bundle: .module) }.tint(.sodium).typeStyle(.body).foregroundStyle(Color.chalk)
                     if isService {
                         HStack(alignment: .bottom, spacing: Space.s12) {
-                            Field("Odometer", text: $odometer, prompt: "Optional").keyboardType(.numberPad)
-                            SegmentedSwitch(selection: $unit, options: [(OdometerUnit.mi, "mi"), (OdometerUnit.km, "km")])
+                            Field("Odometer", text: $odometer, prompt: "Optional", bundle: .module).keyboardType(.numberPad)
+                            SegmentedSwitch(selection: $unit, options: [(OdometerUnit.mi, "mi"), (OdometerUnit.km, "km")], bundle: .module)
                                 .frame(maxWidth: Size.row * 2)
                         }
                         Toggle(isOn: $remind) { Text("Remind me", bundle: .module) }.tint(.sodium).typeStyle(.body).foregroundStyle(Color.chalk)
@@ -71,7 +71,7 @@ struct TimelineEntrySheet: View {
                         }
                     }
                     if let error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
-                    PrimaryButton("Add to timeline", isLoading: saving) { save() }.disabled(title.isEmpty)
+                    PrimaryButton("Add to timeline", bundle: .module, isLoading: saving) { save() }.disabled(title.isEmpty)
                 }
                 .padding(Space.margin)
             }
@@ -166,12 +166,12 @@ struct SpecSheet: View {
                 VStack(alignment: .leading, spacing: Space.s16) {
                     Text("Your numbers replace the catalog's. Leave a field blank to use the catalog value.", bundle: .module)
                         .typeStyle(.body).foregroundStyle(Color.dust)
-                    Field("Horsepower", text: $input.hp).keyboardType(.numberPad)
-                    Field("Torque (lb-ft)", text: $input.torque).keyboardType(.numberPad)
-                    Field(input.metric ? "Weight (kg)" : "Weight (lb)", text: $input.weight).keyboardType(.numberPad)
-                    Field("Redline (rpm)", text: $input.redline).keyboardType(.numberPad)
+                    Field("Horsepower", text: $input.hp, bundle: .module).keyboardType(.numberPad)
+                    Field("Torque (lb-ft)", text: $input.torque, bundle: .module).keyboardType(.numberPad)
+                    Field(input.metric ? "Weight (kg)" : "Weight (lb)", text: $input.weight, bundle: .module).keyboardType(.numberPad)
+                    Field("Redline (rpm)", text: $input.redline, bundle: .module).keyboardType(.numberPad)
                     if let error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
-                    PrimaryButton("Save specs", isLoading: saving) { save() }
+                    PrimaryButton("Save specs", bundle: .module, isLoading: saving) { save() }
                 }
                 .padding(Space.margin)
             }

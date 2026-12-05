@@ -1,6 +1,171 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ hp": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hp"
+          }
+        }
+      }
+    },
+    "%f hp": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%f hp"
+          }
+        }
+      }
+    },
+    "%lld hp": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld hp"
+          }
+        }
+      }
+    },
+    "+%@ hp": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%@ hp"
+          }
+        }
+      }
+    },
+    "+%@ to +%@ hp": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%@ a +%@ hp"
+          }
+        }
+      }
+    },
+    "+%@ to +%f hp": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%@ a +%f hp"
+          }
+        }
+      }
+    },
+    "+%@ to +%lld hp": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%@ a +%lld hp"
+          }
+        }
+      }
+    },
+    "+%f hp": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%f hp"
+          }
+        }
+      }
+    },
+    "+%f to +%@ hp": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%f a +%@ hp"
+          }
+        }
+      }
+    },
+    "+%f to +%f hp": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%f a +%f hp"
+          }
+        }
+      }
+    },
+    "+%f to +%lld hp": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%f a +%lld hp"
+          }
+        }
+      }
+    },
+    "+%lld hp": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld hp"
+          }
+        }
+      }
+    },
+    "+%lld to +%@ hp": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld a +%@ hp"
+          }
+        }
+      }
+    },
+    "+%lld to +%f hp": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld a +%f hp"
+          }
+        }
+      }
+    },
+    "+%lld to +%lld hp": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld a +%lld hp"
+          }
+        }
+      }
+    },
     "Axle-back exhaust": {
       "extractionState": "manual",
       "localizations": {
@@ -166,6 +331,39 @@
         }
       }
     },
+    "EXHAUST": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ESCAPE"
+          }
+        }
+      }
+    },
+    "FORCED INDUCTION": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "INDUCCIÓN FORZADA"
+          }
+        }
+      }
+    },
+    "FUEL": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "COMBUSTIBLE"
+          }
+        }
+      }
+    },
     "Ford": {
       "extractionState": "manual",
       "localizations": {
@@ -228,6 +426,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Catalizadores de alto caudal"
+          }
+        }
+      }
+    },
+    "INTAKE": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ADMISIÓN"
           }
         }
       }
@@ -496,6 +705,17 @@
         }
       }
     },
+    "TUNE": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PROGRAMACIÓN"
+          }
+        }
+      }
+    },
     "Titanium exhaust": {
       "extractionState": "manual",
       "localizations": {
@@ -536,6 +756,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Turbo mejorado"
+          }
+        }
+      }
+    },
+    "WEIGHT": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PESO"
           }
         }
       }
@@ -591,6 +822,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Whipple Gen 6 3.0 L Stage 2"
+          }
+        }
+      }
+    },
+    "claimed": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "declarado"
+          }
+        }
+      }
+    },
+    "measured": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "medido"
+          }
+        }
+      }
+    },
+    "typical": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "típico"
           }
         }
       }

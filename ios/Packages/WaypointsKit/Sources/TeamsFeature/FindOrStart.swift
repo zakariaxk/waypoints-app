@@ -24,7 +24,7 @@ struct FindOrStart: View {
         Sheet(mode == .find ? Text("Find a team", bundle: .module) : Text("Start a team", bundle: .module)) {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.s16) {
-                    SegmentedSwitch(selection: $mode, options: [(Mode.find, "Find"), (Mode.start, "Start")])
+                    SegmentedSwitch(selection: $mode, options: [(Mode.find, "Find"), (Mode.start, "Start")], bundle: .module)
                     if mode == .find { find } else { start }
                     if let error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
                 }
@@ -42,9 +42,9 @@ struct FindOrStart: View {
 
     private var find: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Field("Search", text: $code, prompt: "Search teams or paste an invite").textInputAutocapitalization(.never)
+            Field("Search", text: $code, prompt: "Search teams or paste an invite", bundle: .module).textInputAutocapitalization(.never)
             if TeamsRules.looksLikeInvite(code) {
-                SecondaryButton("Join with this invite") {
+                SecondaryButton("Join with this invite", bundle: .module) {
                     run {
                         let t = try await model.env.teams.join(code: code)
                         dismiss()
@@ -57,7 +57,7 @@ struct FindOrStart: View {
                 Row(Text(verbatim: t.name), subtitle: Text("\(t.tag) · \(t.memberCount) members", bundle: .module) + Text(verbatim: t.about.isEmpty ? "" : " · \(t.about)"),
                     leading: { TeamIcon(team: t, env: model.env, size: Size.hitTarget) },
                     trailing: {
-                        SecondaryButton("Join") { run { try await model.env.teams.joinPublic(t.id); dismiss() } }.frame(width: Size.wideButton)
+                        SecondaryButton("Join", bundle: .module) { run { try await model.env.teams.joinPublic(t.id); dismiss() } }.frame(width: Size.wideButton)
                     })
             }
         }
@@ -67,13 +67,13 @@ struct FindOrStart: View {
         VStack(alignment: .leading, spacing: Space.s16) {
             IconPicker(model: model, team: Team(ownerID: model.me ?? UserID(), name: name, tag: tag.isEmpty ? "?" : tag, iconPath: iconPath),
                        photo: $photo, iconPath: $iconPath)
-            Field("Name", text: $name, limit: 40)
-            Field("Tag", text: $tag, prompt: "2–5 letters", limit: 5)
+            Field("Name", text: $name, bundle: .module, limit: 40)
+            Field("Tag", text: $tag, prompt: "2–5 letters", bundle: .module, limit: 5)
                 .textInputAutocapitalization(.characters)
                 .onChange(of: tag) { tag = TeamsRules.tag(tag) }
-            Field("About", text: $about, limit: 300, axis: .vertical)
+            Field("About", text: $about, bundle: .module, limit: 300, axis: .vertical)
             Row(Text("Anyone can find and join", bundle: .module), showsDivider: false, trailing: { Toggle(isOn: $isPublic) { Text("Anyone can find and join", bundle: .module) }.labelsHidden().tint(.sodium) })
-            PrimaryButton("Start team", isLoading: working) {
+            PrimaryButton("Start team", bundle: .module, isLoading: working) {
                 run {
                     // SAFE-4: same client-side word check as posts, listings, and messages.
                     if case .blocked = await model.env.safety.check(name + " " + tag + " " + about) {

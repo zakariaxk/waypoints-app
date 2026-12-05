@@ -671,6 +671,17 @@
           }
         }
       }
+    },
+    "the pin": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "el pin"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

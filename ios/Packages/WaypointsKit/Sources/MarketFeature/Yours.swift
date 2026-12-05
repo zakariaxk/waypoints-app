@@ -17,7 +17,7 @@ struct Yours: View {
         // A plain List only for its swipe actions (K4); rows keep the Row look on asphalt.
         List {
             Group {
-                SegmentedSwitch(selection: $tab, options: [(0, "Selling"), (1, "Saved")]).padding(Space.margin)
+                SegmentedSwitch(selection: $tab, options: [(0, "Selling"), (1, "Saved")], bundle: .module).padding(Space.margin)
                 if let error {
                     Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake).padding(.horizontal, Space.margin)
                 }
@@ -28,7 +28,7 @@ struct Yours: View {
                     VStack(alignment: .leading, spacing: Space.s8) {
                         (tab == 0 ? Text("You haven't listed anything.", bundle: .module) : Text("Nothing saved yet.", bundle: .module))
                             .typeStyle(.body).foregroundStyle(Color.dust)
-                        if tab == 0 { QuietButton("List something") { listing = true } }
+                        if tab == 0 { QuietButton("List something", bundle: .module) { listing = true } }
                     }
                     .padding(Space.margin)
                 }

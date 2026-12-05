@@ -71,7 +71,7 @@ struct ListingScreen: View {
                         .buttonStyle(RowButtonStyle())
                     }
                     if !others.isEmpty {
-                        SectionLabel("More from this seller")
+                        SectionLabel("More from this seller", bundle: .module)
                         ForEach(others) { o in
                             Button { env.router.open(.listing(o.id)) } label: {
                                 Row(Text(verbatim: o.title), subtitle: Text(readout: Format.money(cents: o.priceCents), token: .readoutM), trailing: { Disclosure() })
@@ -123,16 +123,16 @@ struct ListingScreen: View {
             HStack(spacing: Space.s12) {
                 if l.sellerID == me {
                     if l.isExpired() {
-                        PrimaryButton("Relist") { act { try await env.market.relist(l.id) } }
-                        SecondaryButton("Edit") { editing = true }
+                        PrimaryButton("Relist", bundle: .module) { act { try await env.market.relist(l.id) } }
+                        SecondaryButton("Edit", bundle: .module) { editing = true }
                     } else if l.status != .sold {
-                        PrimaryButton(l.kind == .wanted ? "Mark as found" : "Mark as sold") {
+                        PrimaryButton(l.kind == .wanted ? "Mark as found" : "Mark as sold", bundle: .module) {
                             act { try await env.market.setStatus(.sold, for: l.id) }
                         }
-                        SecondaryButton("Edit") { editing = true }
+                        SecondaryButton("Edit", bundle: .module) { editing = true }
                     }
                 } else if l.status != .sold {
-                    PrimaryButton(l.kind == .wanted ? "Message" : "Message seller", isLoading: messaging) {
+                    PrimaryButton(l.kind == .wanted ? "Message" : "Message seller", bundle: .module, isLoading: messaging) {
                         guard !messaging else { return }
                         messaging = true
                         Task {
@@ -147,7 +147,7 @@ struct ListingScreen: View {
                             messaging = false
                         }
                     }
-                    IconButton(l.savedByMe ? "bookmark.fill" : "bookmark", label: l.savedByMe ? "Unsave" : "Save") {
+                    IconButton(l.savedByMe ? "bookmark.fill" : "bookmark", label: l.savedByMe ? "Unsave" : "Save", bundle: .module) {
                         act { if l.savedByMe { try await env.market.unsave(l.id) } else { try await env.market.save(l.id) } }
                     }
                 }
@@ -163,7 +163,7 @@ struct ListingScreen: View {
                 }
             }
             if l.offersOffer(to: me) {
-                SecondaryButton("Make an offer", isLoading: offering) {
+                SecondaryButton("Make an offer", bundle: .module, isLoading: offering) {
                     guard !offering else { return }
                     offering = true
                     Task {

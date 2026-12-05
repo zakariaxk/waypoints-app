@@ -302,10 +302,10 @@ struct ModSimView: View {
         .toolbar {
             if model.stock != nil {
                 ToolbarItem(placement: .topBarTrailing) {
-                    QuietButton("Save to car") { askSave = true }.disabled(model.mods == model.saved)
+                    QuietButton("Save to car", bundle: .module) { askSave = true }.disabled(model.mods == model.saved)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    IconButton(Symbol.share, label: "Share simulated build") { shareSim() }
+                    IconButton(Symbol.share, label: "Share simulated build", bundle: .module) { shareSim() }
                         .disabled(model.modEstimate == nil)
                 }
             }
@@ -369,11 +369,11 @@ struct ModSimView: View {
     private var specsForm: some View {
         VStack(alignment: .leading, spacing: Space.s16) {
             Text("We don't have specs for this car. Enter power and weight to simulate it.", bundle: .module).typeStyle(.body).foregroundStyle(Color.chalk)
-            Field("Horsepower", text: $hp).keyboardType(.numberPad)
-            Field(Self.metric ? "Weight (kg)" : "Weight (lb)", text: $weight).keyboardType(.numberPad)
-            Field("Torque (lb-ft)", text: $torque).keyboardType(.numberPad)
-            Field("Redline", text: $redline).keyboardType(.numberPad)
-            PrimaryButton("Enter specs", isLoading: enteringSpecs) {
+            Field("Horsepower", text: $hp, bundle: .module).keyboardType(.numberPad)
+            Field(Self.metric ? "Weight (kg)" : "Weight (lb)", text: $weight, bundle: .module).keyboardType(.numberPad)
+            Field("Torque (lb-ft)", text: $torque, bundle: .module).keyboardType(.numberPad)
+            Field("Redline", text: $redline, bundle: .module).keyboardType(.numberPad)
+            PrimaryButton("Enter specs", bundle: .module, isLoading: enteringSpecs) {
                 guard !enteringSpecs, let h = Int(hp), let entered = Int(weight), h > 0, entered > 0 else { return }
                 // Stored in pounds; entered in the locale's unit (SET-3).
                 let w = Self.metric ? Int((Double(entered) * 2.20462).rounded()) : entered
@@ -519,7 +519,7 @@ struct ModSimView: View {
         let mid = (r.lowerBound + r.upperBound) / 2, smid = (stock.lowerBound + stock.upperBound) / 2
         let delta = mid - smid
         return VStack(alignment: .leading, spacing: Space.s2) {
-            Readout(Format.number(mid, fractionDigits: digits), unit: unit, label: label, range: .init(low: r.lowerBound, high: r.upperBound, bounds: bounds))
+            Readout(Format.number(mid, fractionDigits: digits), unit: unit, label: label, bundle: .module, range: .init(low: r.lowerBound, high: r.upperBound, bounds: bounds))
                 .accessibilityValue(Text("range \(Format.range(r, fractionDigits: digits))", bundle: .module))
             if abs(delta) >= 0.05 {
                 Text(readout: Format.delta(delta, fractionDigits: digits), token: .readoutS)
@@ -555,7 +555,7 @@ struct ModSimView: View {
 
     private var buildList: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SectionLabel("SAVED BUILDS")
+            SectionLabel("SAVED BUILDS", bundle: .module)
             if model.buildsFailed {
                 ErrorState(Text("Couldn't load saved builds. Check your connection and try again.", bundle: .module)) {
                     Task { await model.loadBuilds() }
@@ -572,7 +572,7 @@ struct ModSimView: View {
                         subtitle: names.isEmpty ? Text("Stock", bundle: .module) : Text(verbatim: names.formatted(.list(type: .and))),
                         trailing: {
                             HStack(spacing: Space.s8) {
-                                Chip("Compare", isSelected: model.compare.contains(b.id)) { model.toggleCompare(b) }
+                                Chip("Compare", bundle: .module, isSelected: model.compare.contains(b.id)) { model.toggleCompare(b) }
                                 Menu {
                                     Button(String(localized: "Load", bundle: .module)) { model.loadBuild(b) }
                                     if model.own {
@@ -585,7 +585,7 @@ struct ModSimView: View {
                         })
                 }
                 if model.own && model.builds.count < SavedBuild.limit {
-                    QuietButton("Save current as a build") { renaming = nil; buildName = ""; askName = true }
+                    QuietButton("Save current as a build", bundle: .module) { renaming = nil; buildName = ""; askName = true }
                         .padding(.horizontal, Space.margin)
                 }
             }

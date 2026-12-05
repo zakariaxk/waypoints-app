@@ -16,7 +16,7 @@ struct GuidesScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Field("Search every task", text: $query,
-                      prompt: "brake pads, downpipe, alignment")
+                      prompt: "brake pads, downpipe, alignment", bundle: .module)
                     .padding(.horizontal, Space.margin)
                     .padding(.top, Space.s16)
                 if searching {
@@ -24,11 +24,11 @@ struct GuidesScreen: View {
                         Text("No guides match.", bundle: .module)
                             .typeStyle(.body).foregroundStyle(Color.dust).padding(Space.margin)
                     } else {
-                        SectionLabel("RESULTS")
+                        SectionLabel("RESULTS", bundle: .module)
                         guideRows(results)
                     }
                 } else if !forYours.isEmpty {
-                    SectionLabel("FOR YOUR CARS")
+                    SectionLabel("FOR YOUR CARS", bundle: .module)
                     guideRows(forYours)
                 } else if loaded {
                     Text("Add a car to your garage and matching guides show up here, or search every task above.", bundle: .module)

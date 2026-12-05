@@ -50,14 +50,17 @@ public final class ShopModel {
         // The virtual camera frames its target's bounds; generated hull meshes can
         // report degenerate bounds, so aim it at an invisible box around the car.
         let framing = ModelEntity(
-            mesh: .generateBox(width: shape.width * 2, height: shape.hullHeight + shape.cabinHeight + 0.6,
-                               depth: shape.length * 1.5))
+            mesh: .generateBox(width: shape.width, height: shape.hullHeight + shape.cabinHeight,
+                               depth: shape.length))
         framing.components.set(OpacityComponent(opacity: 0))
-        framing.position.y = (shape.hullHeight + shape.cabinHeight + 0.6) / 2
+        framing.position.y = (shape.hullHeight + shape.cabinHeight) / 2
         assembly.root.addChild(framing)
         content.cameraTarget = framing
 
-        let ground = ModelEntity(mesh: .generatePlane(width: 30, depth: 30),
+        // The orbit camera's initial distance fits the whole scene, so the floor is a pad just
+        // past the car: a wide plane would frame the floor and leave the car a speck.
+        let pad = shape.length * 1.2
+        let ground = ModelEntity(mesh: .generatePlane(width: pad, depth: pad, cornerRadius: pad / 2),
                                  materials: [CarBuilder.Materials.ground])
         ground.position = .zero
         content.add(ground)

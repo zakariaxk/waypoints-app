@@ -1,6 +1,39 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ %@s": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %@s"
+          }
+        }
+      }
+    },
+    "%@ %fs": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %fs"
+          }
+        }
+      }
+    },
+    "%@ %llds": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %llds"
+          }
+        }
+      }
+    },
     "%@ in %@": {
       "extractionState": "manual",
       "localizations": {
@@ -67,6 +100,39 @@
         }
       }
     },
+    "%f %@s": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%f %@s"
+          }
+        }
+      }
+    },
+    "%f %fs": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%f %fs"
+          }
+        }
+      }
+    },
+    "%f %llds": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%f %llds"
+          }
+        }
+      }
+    },
     "%f in %@": {
       "extractionState": "manual",
       "localizations": {
@@ -129,6 +195,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "%f a %lld"
+          }
+        }
+      }
+    },
+    "%lld %@s": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld %@s"
+          }
+        }
+      }
+    },
+    "%lld %fs": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld %fs"
+          }
+        }
+      }
+    },
+    "%lld %llds": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld %llds"
           }
         }
       }
@@ -228,6 +327,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "+%lld min"
+          }
+        }
+      }
+    },
+    "1 %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 %@"
+          }
+        }
+      }
+    },
+    "1 %f": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 %f"
+          }
+        }
+      }
+    },
+    "1 %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 %lld"
           }
         }
       }

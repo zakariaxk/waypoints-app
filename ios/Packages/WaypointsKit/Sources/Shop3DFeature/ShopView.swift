@@ -42,13 +42,13 @@ public struct ShopView: View {
     private var panel: some View {
         ScrollView {
             VStack(spacing: 0) {
-                SectionLabel("PAINT")
+                SectionLabel("PAINT", bundle: .module)
                 paintRow
-                SectionLabel("WHEELS")
+                SectionLabel("WHEELS", bundle: .module)
                 wheelRow
-                SectionLabel("STANCE")
+                SectionLabel("STANCE", bundle: .module)
                 stanceRow
-                SectionLabel("AERO")
+                SectionLabel("AERO", bundle: .module)
                 aeroRows
             }
             .padding(.bottom, Space.s32)
@@ -98,7 +98,7 @@ public struct ShopView: View {
                 (.steelie, "Steelie"),
                 (.spokes, "Spokes"),
                 (.mesh, "Mesh"),
-            ])
+            ], bundle: .module)
         .padding(.horizontal, Space.margin)
         .padding(.vertical, Space.s8)
     }

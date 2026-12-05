@@ -114,10 +114,10 @@ struct ShowdownView: View {
         VStack(spacing: 0) {
             HStack(spacing: Space.s8) {
                 ForEach(ShowdownClass.allCases, id: \.self) { c in
-                    Chip(c.title, isSelected: cls == c) { cls = c; Task { await next() } }
+                    Chip(c.title, bundle: .module, isSelected: cls == c) { cls = c; Task { await next() } }
                 }
                 Spacer()
-                IconButton("list.number", label: "Rankings") { showRankings = true }
+                IconButton("list.number", label: "Rankings", bundle: .module) { showRankings = true }
             }
             .padding(.horizontal, Space.margin)
             .padding(.vertical, Space.s8)
@@ -136,14 +136,14 @@ struct ShowdownView: View {
                 ErrorState(Text("Couldn't load the next pair.", bundle: .module)) { Task { await next() } }
             } else {
                 Spacer()
-                EmptyState("You've judged every pair in \(cls.name). Try another class.", actionTitle: "Next class") {
+                EmptyState("You've judged every pair in \(cls.name). Try another class.", actionTitle: "Next class", bundle: .module) {
                     cls = cls.next
                     Task { await next() }
                 }
                 Spacer()
             }
             if pair != nil {
-                QuietButton("Skip") { Task { await next() } }.padding(.bottom, Space.s8)
+                QuietButton("Skip", bundle: .module) { Task { await next() } }.padding(.bottom, Space.s8)
             }
         }
         .background(Color.asphalt)
@@ -170,8 +170,8 @@ struct ShowdownView: View {
                 Button { env.router.open(.car(c.car.id)) } label: { CarBadge(c.car.shortLabel, icon: c.owner.markerIcon, paint: paint) }
                 Text(verbatim: "@\(c.owner.handle)").typeStyle(.foot).foregroundStyle(Color.chalk)
                 HStack(spacing: Space.s16) {
-                    if let hp = estimates[c.car.id] { Readout(Format.range(hp), label: "est. hp", token: .readoutS) }
-                    Readout((entryCounts[c.car.id] ?? 0).formatted(.number), label: "build entries", token: .readoutS)
+                    if let hp = estimates[c.car.id] { Readout(Format.range(hp), label: "est. hp", bundle: .module, token: .readoutS) }
+                    Readout((entryCounts[c.car.id] ?? 0).formatted(.number), label: "build entries", bundle: .module, token: .readoutS)
                 }
                 if isWinner, let movement { Text(verbatim: movement).typeStyle(.readoutM).foregroundStyle(Color.go) }
             }

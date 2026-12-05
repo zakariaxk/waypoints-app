@@ -168,14 +168,14 @@ struct SignInView: View {
             .signInWithAppleButtonStyle(.white)
             .frame(height: Size.control)
             .clipShape(RoundedRectangle(cornerRadius: Radius.r12))
-            SecondaryButton("Continue with email") { showEmail = true }
+            SecondaryButton("Continue with email", bundle: .module) { showEmail = true }
         }
     }
 
     private var emailForm: some View {
         VStack(spacing: Space.s12) {
             if codeSent {
-                Field("Code", text: $code, prompt: "6 digits")
+                Field("Code", text: $code, prompt: "6 digits", bundle: .module)
                     .keyboardType(.numberPad)
                     .textContentType(.oneTimeCode)
                     .focused($codeFocused)
@@ -184,16 +184,16 @@ struct SignInView: View {
                         code = String(code.filter(\.isNumber).prefix(6))
                         if code.count == 6 { verify() }
                     }
-                if canResend { QuietButton("Send it again") { send() } }
-                QuietButton("Use a different email") {
+                if canResend { QuietButton("Send it again", bundle: .module) { send() } }
+                QuietButton("Use a different email", bundle: .module) {
                     codeSent = false
                     code = ""
                     error = nil
                 }
             } else {
-                Field("Email", text: $email, prompt: "you@example.com")
+                Field("Email", text: $email, prompt: "you@example.com", bundle: .module)
                     .keyboardType(.emailAddress).textContentType(.emailAddress).textInputAutocapitalization(.never)
-                PrimaryButton("Send code", isLoading: sending) { send() }.disabled(!email.contains("@"))
+                PrimaryButton("Send code", bundle: .module, isLoading: sending) { send() }.disabled(!email.contains("@"))
             }
         }
     }
@@ -263,7 +263,7 @@ struct YouView: View {
             VStack(alignment: .leading, spacing: Space.s16) {
                 Text("You", bundle: .module).typeStyle(.display).foregroundStyle(Color.chalk).padding(.top, Space.s24)
                 VStack(alignment: .leading, spacing: Space.s4) {
-                    Field("Handle", text: $handle, prompt: "lowercase, numbers, _", limit: 20)
+                    Field("Handle", text: $handle, prompt: "lowercase, numbers, _", bundle: .module, limit: 20)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                         .onChange(of: handle) { handle = handle.lowercased(); available = nil }
                     if let available {
@@ -275,7 +275,7 @@ struct YouView: View {
                         }
                     }
                 }
-                Field("Name", text: $name, prompt: "What friends call you", limit: 30)
+                Field("Name", text: $name, prompt: "What friends call you", bundle: .module, limit: 30)
                 VStack(alignment: .leading, spacing: Space.s8) {
                     Text("Birth year", bundle: .module).typeStyle(.foot).foregroundStyle(Color.dust)
                     Picker("Birth year", selection: $birthYear) {
@@ -288,7 +288,7 @@ struct YouView: View {
                     }
                 }
                 if let error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
-                PrimaryButton("Continue", isLoading: saving) { save() }.disabled(!valid)
+                PrimaryButton("Continue", bundle: .module, isLoading: saving) { save() }.disabled(!valid)
             }
             .padding(.horizontal, Space.margin)
             .padding(.bottom, Space.s16)
@@ -359,7 +359,7 @@ struct CarStepView: View {
             }
         }
         .background(Color.asphalt.ignoresSafeArea())
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { QuietButton("Skip for now") { next() } } }
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { QuietButton("Skip for now", bundle: .module) { next() } } }
     }
 }
 
@@ -398,8 +398,8 @@ struct LocationStepView: View {
             // Rows carry their own side margin; let them run full width (plan 9.4).
             .padding(.horizontal, -Space.margin)
             if let error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
-            PrimaryButton("Turn on location", isLoading: working) { finish(requestLocation: true) }
-            QuietButton("Not now") { finish(requestLocation: false) }.frame(maxWidth: .infinity)
+            PrimaryButton("Turn on location", bundle: .module, isLoading: working) { finish(requestLocation: true) }
+            QuietButton("Not now", bundle: .module) { finish(requestLocation: false) }.frame(maxWidth: .infinity)
         }
         .padding(.horizontal, Space.margin)
         .padding(.bottom, Space.s16)

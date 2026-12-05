@@ -4,7 +4,6 @@
 import Core
 import DesignSystem
 import SwiftUI
-import VehicleCatalog
 
 public enum DriveFeature: FeatureModule {
     public static let isAvailable = true

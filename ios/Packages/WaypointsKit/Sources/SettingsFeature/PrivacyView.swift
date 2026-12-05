@@ -80,11 +80,11 @@ struct PrivacyView: View {
                     }
                 })) { Text("Ghost mode", bundle: .module) }.labelsHidden().tint(.sodium)
             })
-            SectionLabel("WHO SEES YOU")
+            SectionLabel("WHO SEES YOU", bundle: .module)
             levelRow("Friends", \.friendsLevel, options: [.precise, .approx, .hidden])
             levelRow("Teams", \.teamLevel, options: [.precise, .approx, .hidden])
             levelRow("Drivers nearby", \.nearbyLevel, options: [.approx, .hidden])
-            SectionLabel("HOME ZONES")
+            SectionLabel("HOME ZONES", bundle: .module)
             ForEach(model.zones) { zone in
                 Row(Text(verbatim: zone.name), trailing: {
                     Text(verbatim: SettingsUnits.short(meters: Double(zone.radiusMeters))).typeStyle(.readoutS)
@@ -99,7 +99,7 @@ struct PrivacyView: View {
             }
             Text("Inside a zone, nobody gets your exact position. Zones are stored on this phone.", bundle: .module)
                 .typeStyle(.foot).foregroundStyle(Color.dust).padding(.horizontal, Space.margin).padding(.top, Space.s8)
-            SectionLabel("BACKGROUND")
+            SectionLabel("BACKGROUND", bundle: .module)
             Row(Text("Keep sharing when the app is closed", bundle: .module), trailing: {
                 Toggle(isOn: Binding(get: { model.background }, set: { on in
                     if on { askBackground = true } else if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }

@@ -87,7 +87,7 @@ struct MeetsSectionView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !meets.isEmpty {
-                SectionLabel("MEETS")
+                SectionLabel("MEETS", bundle: .module)
                 ForEach(meets.sorted { $0.startsAt < $1.startsAt }.prefix(6)) { m in
                     Button { env.router.open(.meet(m.id)) } label: {
                         VStack(alignment: .leading, spacing: 0) {
@@ -213,20 +213,20 @@ struct CreateMeet: View {
                         .frame(height: Size.row * 3)
                         .clipShape(RoundedRectangle(cornerRadius: Radius.r20))
                         .environment(\.colorScheme, .dark)
-                    Field("Place", text: $place, prompt: "Where is it?", limit: 80)
-                    Field("What is it?", text: $title, prompt: "Wawa and chill", limit: 50)
+                    Field("Place", text: $place, prompt: "Where is it?", bundle: .module, limit: 80)
+                    Field("What is it?", text: $title, prompt: "Wawa and chill", bundle: .module, limit: 50)
                     HStack(spacing: Space.s8) {
                         ForEach(MeetKind.allCases, id: \.self) { k in
-                            Chip(MeetFormat.kindTitle(k), isSelected: kind == k) { kind = k }
+                            Chip(MeetFormat.kindTitle(k), bundle: .module, isSelected: kind == k) { kind = k }
                         }
                     }
                     Text("When", bundle: .module).typeStyle(.foot).foregroundStyle(Color.dust)
                     HStack(spacing: Space.s8) {
-                        Chip("Now", isSelected: when == 0) { when = 0; startsAt = .now; endsAt = .now.addingTimeInterval(7200) }
-                        Chip("Tonight 8 PM", isSelected: when == 1) {
+                        Chip("Now", bundle: .module, isSelected: when == 0) { when = 0; startsAt = .now; endsAt = .now.addingTimeInterval(7200) }
+                        Chip("Tonight 8 PM", bundle: .module, isSelected: when == 1) {
                             when = 1; startsAt = Self.tonight8; endsAt = Self.tonight8.addingTimeInterval(7200)
                         }
-                        Chip("Pick a time", isSelected: when == 2) { when = 2 }
+                        Chip("Pick a time", bundle: .module, isSelected: when == 2) { when = 2 }
                     }
                     if when == 2 {
                         DatePicker(selection: $startsAt, in: Date.now...) { Text("Starts", bundle: .module).typeStyle(.body) }
@@ -239,22 +239,22 @@ struct CreateMeet: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: Space.s8) {
                             ForEach(Self.repeatOptions, id: \.self) { r in
-                                Chip(MeetFormat.recurrenceTitle(r), isSelected: recurrence == r) { recurrence = r }
+                                Chip(MeetFormat.recurrenceTitle(r), bundle: .module, isSelected: recurrence == r) { recurrence = r }
                             }
                         }
                     }
                     .contentMargins(.horizontal, Space.margin, for: .scrollContent)
                     .padding(.horizontal, -Space.margin)
                     if kind == .cruise {
-                        Field("Rolling out to", text: $destName, prompt: "Where does the cruise end?", limit: 80)
+                        Field("Rolling out to", text: $destName, prompt: "Where does the cruise end?", bundle: .module, limit: 80)
                         if !myRoads.isEmpty {
                             // MEET-13: one of your saved roads as the cruise's route.
                             Text("Route", bundle: .module).typeStyle(.foot).foregroundStyle(Color.dust)
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: Space.s8) {
-                                    Chip("No road", isSelected: roadID == nil) { roadID = nil }
+                                    Chip("No road", bundle: .module, isSelected: roadID == nil) { roadID = nil }
                                     ForEach(myRoads) { r in
-                                        Chip(LocalizedStringKey(r.name), isSelected: roadID == r.id) { roadID = r.id }
+                                        Chip(verbatim: r.name, isSelected: roadID == r.id) { roadID = r.id }
                                     }
                                 }
                             }
@@ -264,15 +264,15 @@ struct CreateMeet: View {
                     }
                     Text("Who can see it", bundle: .module).typeStyle(.foot).foregroundStyle(Color.dust)
                     SegmentedSwitch(selection: $visibility, options: [(.public, "Everyone"), (.friends, "Friends")]
-                                    + (hostTeam.map { [(MeetVisibility.team, LocalizedStringKey($0.tag))] } ?? []))
+                                    + (hostTeam.map { [(MeetVisibility.team, LocalizedStringKey($0.tag))] } ?? []), bundle: .module)
                     // MEET-15: past this many cars, Going joins the waitlist.
-                    Field("Car limit", text: $capacity, prompt: "No limit")
+                    Field("Car limit", text: $capacity, prompt: "No limit", bundle: .module)
                         .keyboardType(.numberPad)
                         .onChange(of: capacity) { capacity = String(capacity.filter { $0.isASCII && $0.isNumber }.prefix(3)) }
                     if showDetails {
-                        Field("Details", text: $details, limit: 500, axis: .vertical)
+                        Field("Details", text: $details, bundle: .module, limit: 500, axis: .vertical)
                     } else {
-                        QuietButton("Add details") { showDetails = true }
+                        QuietButton("Add details", bundle: .module) { showDetails = true }
                     }
                 }
                 .padding(Space.margin)
@@ -281,7 +281,7 @@ struct CreateMeet: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(alignment: .leading, spacing: Space.s8) {
                     if let error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
-                    PrimaryButton(editing == nil ? "Start meet" : "Save meet", isLoading: saving) { save() }
+                    PrimaryButton(editing == nil ? "Start meet" : "Save meet", bundle: .module, isLoading: saving) { save() }
                         .disabled(title.isEmpty)
                 }
                 .padding(.horizontal, Space.margin)
@@ -416,14 +416,14 @@ struct MeetDetail: View {
                 if let error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
                 // One sodium fill: Roll out takes it when the host can roll, Directions otherwise.
                 if MeetFormat.canRollOut(m, me: me, hasRoad: road != nil) {
-                    PrimaryButton("Roll out", isLoading: rolling) { rollOut(m) }
+                    PrimaryButton("Roll out", bundle: .module, isLoading: rolling) { rollOut(m) }
                     if let rollError { Text(verbatim: rollError).typeStyle(.foot).foregroundStyle(Color.brake) }
-                    SecondaryButton("Directions") { env.router.open(.navigate(to: m.coordinate, name: m.placeName)) }
+                    SecondaryButton("Directions", bundle: .module) { env.router.open(.navigate(to: m.coordinate, name: m.placeName)) }
                 } else {
-                    PrimaryButton("Directions") { env.router.open(.navigate(to: m.coordinate, name: m.placeName)) }
+                    PrimaryButton("Directions", bundle: .module) { env.router.open(.navigate(to: m.coordinate, name: m.placeName)) }
                     if mine == .going, m.cancelledAt == nil {
                         // MEET-16: anyone Going for whom Roll out isn't theirs.
-                        SecondaryButton("Start a convoy", isLoading: rolling) {
+                        SecondaryButton("Start a convoy", bundle: .module, isLoading: rolling) {
                             startConvoy(m, to: ConvoyDestination(coordinate: m.coordinate, name: m.placeName), route: nil)
                         }
                         if let rollError { Text(verbatim: rollError).typeStyle(.foot).foregroundStyle(Color.brake) }
@@ -566,7 +566,7 @@ struct MeetDetail: View {
                     await load()
                 }
             }
-        }), options: [(0, "Going"), (1, "Maybe"), (2, "Can't")])
+        }), options: [(0, "Going"), (1, "Maybe"), (2, "Can't")], bundle: .module)
     }
 
     /// MEET-15: "12 of 20 cars", "Waitlist · 3", and your place in the line.
@@ -623,7 +623,7 @@ struct MeetDetail: View {
                 Text(verbatim: MeetFormat.venue(n)).typeStyle(.sub).foregroundStyle(Color.chalk)
             }
         }
-        QuietButton("Add what you know") { addNote = true }
+        QuietButton("Add what you know", bundle: .module) { addNote = true }
     }
 
     /// Write-only calendar access is enough to add one event.
@@ -755,12 +755,12 @@ struct MeetDetail: View {
             }
         } else if MeetFormat.hasChoice(m), m.isHappening(), checkedIn, !goingCars.isEmpty {
             VStack(alignment: .leading, spacing: Space.s8) {
-                SectionLabel("PEOPLE'S CHOICE").padding(.horizontal, -Space.margin)
+                SectionLabel("PEOPLE'S CHOICE", bundle: .module).padding(.horizontal, -Space.margin)
                 Text("Pick one car here. The winner shows when it ends.", bundle: .module).typeStyle(.sub).foregroundStyle(Color.dust)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: Space.s8) {
                         ForEach(goingCars) { car in
-                            Chip(LocalizedStringKey(car.shortLabel), isSelected: myChoice == car.id) { choose(car.id) }
+                            Chip(verbatim: car.shortLabel, isSelected: myChoice == car.id) { choose(car.id) }
                         }
                     }
                 }
@@ -818,14 +818,14 @@ struct VenueNoteSheet: View {
         Sheet(Text("Add what you know", bundle: .module)) {
             VStack(alignment: .leading, spacing: Space.s16) {
                 Text("Entrance", bundle: .module).typeStyle(.foot).foregroundStyle(Color.dust)
-                SegmentedSwitch(selection: $entrance, options: [(.flat, "Flat"), (.moderate, "Moderate"), (.steep, "Steep")])
+                SegmentedSwitch(selection: $entrance, options: [(.flat, "Flat"), (.moderate, "Moderate"), (.steep, "Steep")], bundle: .module)
                 Text("Lot", bundle: .module).typeStyle(.foot).foregroundStyle(Color.dust)
-                SegmentedSwitch(selection: $lot, options: [(.small, "Small"), (.medium, "Medium"), (.large, "Large")])
+                SegmentedSwitch(selection: $lot, options: [(.small, "Small"), (.medium, "Medium"), (.large, "Large")], bundle: .module)
                 Row(Text("Lit at night", bundle: .module), showsDivider: false, trailing: { Toggle("", isOn: $lit).labelsHidden().tint(.sodium) })
                     .padding(.horizontal, -Space.margin)
-                Field("Note", text: $note, prompt: "Optional", limit: 120)
+                Field("Note", text: $note, prompt: "Optional", bundle: .module, limit: 120)
                 if let error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
-                PrimaryButton("Save", isLoading: saving) {
+                PrimaryButton("Save", bundle: .module, isLoading: saving) {
                     guard !saving, let at else { return }
                     saving = true
                     Task {

@@ -73,15 +73,17 @@ public struct Readout: View {
     private let value: String
     private let unit: String?
     private let label: LocalizedStringKey?
+    private let bundle: Bundle?
     private let token: TypeToken
     private let range: Range?
 
-    public init(_ value: String, unit: String? = nil, label: LocalizedStringKey? = nil,
+    public init(_ value: String, unit: String? = nil, label: LocalizedStringKey? = nil, bundle: Bundle? = nil,
                 token: TypeToken = .readoutM, range: Range? = nil) {
         precondition(token.isReadout, "Readout takes a readout token")
         self.value = value
         self.unit = unit
         self.label = label
+        self.bundle = bundle
         self.token = token
         self.range = range
     }
@@ -97,7 +99,7 @@ public struct Readout: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: Space.s4) {
             if let label {
-                Text(label).typeStyle(.label).foregroundStyle(Color.dust)
+                Text(label, bundle: bundle).typeStyle(.label).foregroundStyle(Color.dust)
             }
             number.contentTransition(.numericText())
             if let range {

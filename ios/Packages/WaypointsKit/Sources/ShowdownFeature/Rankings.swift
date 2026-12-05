@@ -17,16 +17,16 @@ struct RankingsView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                SegmentedSwitch(selection: $period, options: [(.week, "This week"), (.allTime, "All time")]).padding(.horizontal, Space.margin)
+                SegmentedSwitch(selection: $period, options: [(.week, "This week"), (.allTime, "All time")], bundle: .module).padding(.horizontal, Space.margin)
                 HStack(spacing: Space.s8) {
-                    ForEach(ShowdownClass.allCases, id: \.self) { c in Chip(c.title, isSelected: cls == c) { cls = c } }
+                    ForEach(ShowdownClass.allCases, id: \.self) { c in Chip(c.title, bundle: .module, isSelected: cls == c) { cls = c } }
                 }
                 .padding(Space.margin)
                 let mine = list.filter { $0.contender.owner.userID == me }
                 if !mine.isEmpty {
-                    SectionLabel("Yours")
+                    SectionLabel("Yours", bundle: .module)
                     ForEach(mine, id: \.contender.car.id) { row($0.rank, $0.contender) }
-                    SectionLabel("All")
+                    SectionLabel("All", bundle: .module)
                 }
                 ForEach(list, id: \.contender.car.id) { row($0.rank, $0.contender) }
                 if list.isEmpty {

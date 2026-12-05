@@ -82,7 +82,8 @@ struct MapScreen: View {
                 if model.authorization.allowsUse, let me = model.me {
                     Annotation("", coordinate: me.coordinate.cl, anchor: .center) {
                         VehicleMarker(icon: model.profile?.markerIcon ?? "coupe", paint: model.primaryCar?.paint ?? .dust,
-                                      role: .you, heading: me.speed > 2.2 ? me.heading : nil)
+                                      role: .you, heading: me.speed > 2.2 ? me.heading : nil, moving: me.speed > 2.2,
+                                      trail: model.profile?.markerTrail)
                     }
                     .annotationTitles(.hidden)
                 }
@@ -163,10 +164,10 @@ struct MapScreen: View {
                 VehicleMarker(icon: icon, paint: paint, role: .approximate, staleness: e.staleness, selected: selected, detail: place)
             default:
                 VehicleMarker(icon: icon, paint: paint, role: .friend(name: e.info?.displayName ?? ""), heading: e.heading,
-                              moving: e.moving, staleness: e.staleness, selected: selected, detail: place)
+                              moving: e.moving, staleness: e.staleness, selected: selected, trail: e.info?.markerTrail, detail: place)
             }
         }
-        .opacity(model.hasLiveBatch ? 1 : Opacity.inactive)
+        .opacity(model.hasLiveBatch ? 1 : Opacity.connecting)
     }
 
     /// A cluster: the count circle with its two highest-priority silhouettes peeking from behind (plan 9.8).
@@ -180,7 +181,7 @@ struct MapScreen: View {
             }
             ClusterMarker(count: g.members.count)
         }
-        .opacity(model.hasLiveBatch ? 1 : Opacity.inactive)
+        .opacity(model.hasLiveBatch ? 1 : Opacity.connecting)
     }
 
     // MARK: Floating controls
@@ -211,16 +212,16 @@ struct MapScreen: View {
             HStack {
                 Spacer()
                 VStack(spacing: Space.s8) {
-                    IconButton("square.3.layers.3d", label: "Layers", style: .overMap) { showLayers = true }
+                    IconButton("square.3.layers.3d", label: "Layers", bundle: .module, style: .overMap) { showLayers = true }
                     IconButton(model.follow == .heading ? "location.north.line.fill" : model.follow == .follow ? "location.fill" : "location",
-                               label: "Recenter", style: .overMap) { model.recenter() }
+                               label: "Recenter", bundle: .module, style: .overMap) { model.recenter() }
                 }
             }
             Spacer()
             HStack {
                 Spacer()
                 if moving && !passenger && !model.registry.mapActions.isEmpty {
-                    QuietButton("I'm a passenger") { passenger = true }
+                    QuietButton("I'm a passenger", bundle: .module) { passenger = true }
                         .padding(.horizontal, Space.s12)
                         .overMapMaterial(in: RoundedRectangle(cornerRadius: Radius.r12))
                 } else if !model.registry.mapActions.isEmpty {
@@ -318,7 +319,7 @@ struct MapScreen: View {
                 VStack(alignment: .leading, spacing: 0) {
                     if let selection = model.selection {
                         HStack {
-                            IconButton(Symbol.back, label: "Back") { model.selection = nil; detent = .peek }
+                            IconButton(Symbol.back, label: "Back", bundle: .module) { model.selection = nil; detent = .peek }
                             Spacer()
                         }
                         .padding(.horizontal, Space.s8)
@@ -357,7 +358,7 @@ struct MapScreen: View {
                 HStack {
                     Text("Location is off. You're not on the map.", bundle: .module).typeStyle(.sub).foregroundStyle(Color.chalk)
                     Spacer()
-                    QuietButton("Turn on") {
+                    QuietButton("Turn on", bundle: .module) {
                         if model.authorization == .denied {
                             if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                         } else {
@@ -382,7 +383,7 @@ struct MapScreen: View {
     }
 
     @ViewBuilder private var friendsSection: some View {
-        SectionLabel("FRIENDS")
+        SectionLabel("FRIENDS", bundle: .module)
         if model.friendsOut.isEmpty {
             VStack(alignment: .leading, spacing: Space.s12) {
                 Text("No friends on the map yet.", bundle: .module).typeStyle(.body).foregroundStyle(Color.dust)

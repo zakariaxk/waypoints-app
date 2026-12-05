@@ -119,8 +119,8 @@ struct Comments: View {
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.margin)
                 }
                 HStack(alignment: .bottom, spacing: Space.s8) {
-                    Field("Comment", text: $draft, prompt: "Add a comment", limit: CommentsModel.limit)
-                    IconButton(Symbol.send, label: "Send") {
+                    Field("Comment", text: $draft, prompt: "Add a comment", bundle: .module, limit: CommentsModel.limit)
+                    IconButton(Symbol.send, label: "Send", bundle: .module) {
                         let text = draft
                         Task {
                             if await model.send(text) {

@@ -51,10 +51,10 @@ struct EditProfile: View {
                             }
                         }
                     }
-                    Field("Name", text: $name, limit: 30)
-                    Field("Handle", text: $handle, limit: 20).textInputAutocapitalization(.never)
-                    Field("Bio", text: $bio, limit: 160, axis: .vertical)
-                    Field("Home region", text: $region, prompt: "Like 'South Jersey'", limit: 40)
+                    Field("Name", text: $name, bundle: .module, limit: 30)
+                    Field("Handle", text: $handle, bundle: .module, limit: 20).textInputAutocapitalization(.never)
+                    Field("Bio", text: $bio, bundle: .module, limit: 160, axis: .vertical)
+                    Field("Home region", text: $region, prompt: "Like 'South Jersey'", bundle: .module, limit: 40)
                     if let error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
                 }
                 .padding(Space.margin)
@@ -63,8 +63,8 @@ struct EditProfile: View {
             .navigationTitle(Text("Edit profile", bundle: .module))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { QuietButton("Cancel") { dismiss() } }
-                ToolbarItem(placement: .topBarTrailing) { QuietButton("Save") { save() }.disabled(!changed || saving) }
+                ToolbarItem(placement: .topBarLeading) { QuietButton("Cancel", bundle: .module) { dismiss() } }
+                ToolbarItem(placement: .topBarTrailing) { QuietButton("Save", bundle: .module) { save() }.disabled(!changed || saving) }
             }
         }
         .task {
@@ -119,7 +119,7 @@ struct FriendsScreen: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    Field("Find people", text: $query, prompt: "Search by handle").padding(Space.margin)
+                    Field("Find people", text: $query, prompt: "Search by handle", bundle: .module).padding(Space.margin)
                         .textInputAutocapitalization(.never)
                     if !query.isEmpty {
                         ForEach(found.filter { $0.userID != meID }) { p in
@@ -127,7 +127,7 @@ struct FriendsScreen: View {
                             Row(Text(verbatim: p.displayName), subtitle: Text(verbatim: "@\(p.handle)"), leading: {
                                 Avatar(name: p.displayName, size: .s40)
                             }, trailing: {
-                                SecondaryButton(friend ? "Friends" : requested.contains(p.userID) ? "Requested" : "Add") {
+                                SecondaryButton(friend ? "Friends" : requested.contains(p.userID) ? "Requested" : "Add", bundle: .module) {
                                     guard !sending.contains(p.userID) else { return }
                                     sending.insert(p.userID)
                                     askForNotifications()
@@ -162,7 +162,7 @@ struct FriendsScreen: View {
                             }
                             .buttonStyle(RowButtonStyle())
                         }
-                        SegmentedSwitch(selection: $tab, options: [(0, "Friends"), (1, "Requests")])
+                        SegmentedSwitch(selection: $tab, options: [(0, "Friends"), (1, "Requests")], bundle: .module)
                             .padding(.horizontal, Space.margin)
                         if tab == 0 {
                             ForEach(friends) { f in
@@ -180,7 +180,7 @@ struct FriendsScreen: View {
                                     Avatar(name: r.profile.displayName, size: .s40)
                                 }, trailing: {
                                     HStack {
-                                        SecondaryButton("Accept") {
+                                        SecondaryButton("Accept", bundle: .module) {
                                             Task {
                                                 do { try await ctx.env.friends.acceptRequest(from: r.profile.userID) } catch {
                                                     toast = ToastMessage(Text(GarageCopy.failed))
@@ -189,7 +189,7 @@ struct FriendsScreen: View {
                                             }
                                         }
                                         .frame(width: Size.row * 1.8)
-                                        QuietButton("Decline") { remove(r.profile.userID) }
+                                        QuietButton("Decline", bundle: .module) { remove(r.profile.userID) }
                                     }
                                 })
                             }

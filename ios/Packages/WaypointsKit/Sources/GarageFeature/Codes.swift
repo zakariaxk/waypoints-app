@@ -9,17 +9,15 @@ import VisionKit
 
 // MARK: Profile links
 
-/// `waypoints://profile/<uuid>` and the universal-link form `https://…/profile/<uuid>`.
-/// AppShell's `DeepLink` is not importable from a feature, so the one path Garage scans is parsed here.
+/// `waypoints://profile/<uuid>` and the universal-link form `https://<LINK_HOST>/profile/<uuid>`,
+/// parsed by Core's `Route(url:host:)` exactly as `AppRouter` parses them.
 enum ProfileLink {
     static func url(for user: UserID) -> URL? { Route.profile(user).shareURL }
 
     static func userID(from string: String) -> UserID? {
-        guard let url = URL(string: string.trimmingCharacters(in: .whitespacesAndNewlines)) else { return nil }
-        var parts = url.pathComponents.filter { $0 != "/" }
-        if url.scheme == "waypoints", let host = url.host(), !host.isEmpty { parts.insert(host, at: 0) }
-        guard parts.count >= 2, parts[0] == "profile" else { return nil }
-        return UserID(string: parts[1])
+        guard let url = URL(string: string.trimmingCharacters(in: .whitespacesAndNewlines)),
+              case .profile(let id)? = Route(url: url, host: Route.linkHost) else { return nil }
+        return id
     }
 }
 
@@ -98,7 +96,7 @@ struct ScanSheet: View {
             .haptic(.tap, trigger: done)
             .navigationTitle(Text("Scan", bundle: .module))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarLeading) { QuietButton("Cancel") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .topBarLeading) { QuietButton("Cancel", bundle: .module) { dismiss() } } }
         }
     }
 }
@@ -120,7 +118,7 @@ struct EarnedIconStrip: View {
     let paint: Color
 
     var body: some View {
-        SectionLabel("ICONS")
+        SectionLabel("ICONS", bundle: .module)
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: Space.s16) {
                 ForEach(names, id: \.self) { name in

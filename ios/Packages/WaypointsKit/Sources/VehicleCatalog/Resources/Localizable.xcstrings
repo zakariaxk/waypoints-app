@@ -78,28 +78,6 @@
         }
       }
     },
-    "Drive": {
-      "extractionState": "manual",
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Conducir"
-          }
-        }
-      }
-    },
-    "Engine": {
-      "extractionState": "manual",
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Motor"
-          }
-        }
-      }
-    },
     "Exact color": {
       "extractionState": "manual",
       "localizations": {
@@ -129,17 +107,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Como '1999'"
-          }
-        }
-      }
-    },
-    "Like '5.0 L V8'": {
-      "extractionState": "manual",
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Como '5.0 L V8'"
           }
         }
       }
@@ -320,17 +287,6 @@
         }
       }
     },
-    "RWD, FWD, AWD, or 4WD": {
-      "extractionState": "manual",
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tracción trasera, delantera, total o 4x4"
-          }
-        }
-      }
-    },
     "Scan with the camera": {
       "extractionState": "manual",
       "localizations": {
@@ -481,6 +437,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Año (opcional)"
+          }
+        }
+      }
+    },
+    "to %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a %@"
+          }
+        }
+      }
+    },
+    "to %f": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a %f"
+          }
+        }
+      }
+    },
+    "to %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a %lld"
           }
         }
       }

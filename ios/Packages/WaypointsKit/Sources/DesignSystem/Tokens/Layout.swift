@@ -113,6 +113,8 @@ public enum Opacity {
     public static let pressed: Double = 0.6
     /// Unlit steps of the loading indicator.
     public static let inactive: Double = 0.4
+    /// Map markers drawn from the last snapshot while the gateway connects (MAP-13).
+    public static let connecting: Double = 0.5
     /// Fill of an area drawn on the map, such as a home zone circle.
     public static let areaFill: Double = 0.2
 }

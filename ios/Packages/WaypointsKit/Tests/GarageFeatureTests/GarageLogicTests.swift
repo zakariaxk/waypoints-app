@@ -186,9 +186,16 @@ private func entry(_ title: String, on date: Date, planned: Bool = false, servic
 
     @Test func readsBothLinkForms() {
         #expect(ProfileLink.userID(from: "waypoints://profile/\(id)") == id)
-        #expect(ProfileLink.userID(from: "https://waypoints.app/profile/\(id)") == id)
+        if let host = Route.linkHost {
+            #expect(ProfileLink.userID(from: "https://\(host)/profile/\(id)") == id)
+        }
         #expect(ProfileLink.userID(from: "  waypoints://profile/\(id)\n") == id)
         #expect(ProfileLink.url(for: id).flatMap { ProfileLink.userID(from: $0.absoluteString) } == id)
+    }
+
+    /// Only the configured link host is trusted.
+    @Test func rejectsOtherHosts() {
+        #expect(ProfileLink.userID(from: "https://example.invalid/profile/\(id)") == nil)
     }
 
     @Test(arguments: ["", "hello", "waypoints://car/00000000-0000-0000-0000-000000000000", "https://waypoints.app/profile/nope",

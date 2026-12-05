@@ -26,8 +26,8 @@ struct TeamsHome: View {
                 } else {
                     VStack(alignment: .leading, spacing: Space.s16) {
                         Text("Teams are where your people talk. Join one or start your own.", bundle: .module).typeStyle(.body).foregroundStyle(Color.chalk)
-                        PrimaryButton("Find a team") { showFind = .find }
-                        SecondaryButton("Start a team") { showFind = .start }
+                        PrimaryButton("Find a team", bundle: .module) { showFind = .find }
+                        SecondaryButton("Start a team", bundle: .module) { showFind = .start }
                     }
                     .padding(Space.margin)
                 }
@@ -38,7 +38,7 @@ struct TeamsHome: View {
         .navigationTitle(Text("Teams", bundle: .module))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { IconButton("list.number", label: "Standings") { showStandings = true } }
+            ToolbarItem(placement: .topBarTrailing) { IconButton("list.number", label: "Standings", bundle: .module) { showStandings = true } }
         }
         .navigationDestination(isPresented: $showStandings) { StandingsView(model: model) }
         .sheet(item: $showFind, onDismiss: { Task { await model.load() } }) { FindOrStart(model: model, code: "", mode: $0) }
@@ -81,7 +81,7 @@ struct TeamsHome: View {
                     } label: { TeamIcon(team: t, env: model.env, size: Size.hitTarget, selected: !dms && model.selected == t.id) }
                     .buttonStyle(PressScaleStyle())
                 }
-                IconButton(Symbol.add, label: "Find or start a team") { showFind = .find }
+                IconButton(Symbol.add, label: "Find or start a team", bundle: .module) { showFind = .find }
             }
             .padding(.vertical, Space.s12)
         }
@@ -105,7 +105,7 @@ struct TeamsHome: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressScaleStyle())
-            SectionLabel("TEXT")
+            SectionLabel("TEXT", bundle: .module)
             ForEach(model.channels.filter { $0.kind == .text }) { c in
                 let muted = model.isMuted(.channel(c.id))
                 Button { model.env.router.open(.channel(c.id)) } label: {
@@ -130,7 +130,7 @@ struct TeamsHome: View {
             }
             let voice = model.channels.filter { $0.kind == .voice }
             if !voice.isEmpty && model.registry.canOpen(.voice(voice[0].id)) {
-                SectionLabel("VOICE")
+                SectionLabel("VOICE", bundle: .module)
                 ForEach(voice) { c in
                     Button { model.env.router.open(.voice(c.id)) } label: {
                         Row(Text(verbatim: c.name), leading: { Image.symbol(Symbol.speaker).foregroundStyle(Color.dust) },
@@ -140,7 +140,7 @@ struct TeamsHome: View {
                 }
             }
             if let m = model.upcoming {
-                SectionLabel("UPCOMING")
+                SectionLabel("UPCOMING", bundle: .module)
                 Button { model.env.router.open(.meet(m.id)) } label: {
                     Row(Text(verbatim: m.title), subtitle: m.placeName.isEmpty ? nil : Text(verbatim: m.placeName), trailing: {
                         Text(readout: m.startsAt.formatted(date: .abbreviated, time: .shortened), token: .readoutS)
@@ -182,9 +182,9 @@ struct TeamsHome: View {
                 Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake).padding(.horizontal, Space.margin)
             }
             if !requests.isEmpty {
-                SectionLabel("REQUESTS")
+                SectionLabel("REQUESTS", bundle: .module)
                 ForEach(requests) { threadRow($0, request: true) }
-                SectionLabel("MESSAGES")
+                SectionLabel("MESSAGES", bundle: .module)
             }
             ForEach(rest) { threadRow($0, request: false) }
         }
@@ -209,8 +209,8 @@ struct TeamsHome: View {
                 }, trailing: {
                     if request, let other {
                         HStack {
-                            QuietButton("Accept") { answer { try await model.env.friends.sendRequest(to: other) } }
-                            QuietButton("Block") { answer { try await model.env.safety.block(other) } }
+                            QuietButton("Accept", bundle: .module) { answer { try await model.env.friends.sendRequest(to: other) } }
+                            QuietButton("Block", bundle: .module) { answer { try await model.env.safety.block(other) } }
                         }
                     } else if let d = t.lastMessage?.createdAt {
                         VStack(alignment: .trailing, spacing: Space.s2) {

@@ -85,7 +85,7 @@ struct HelpSectionView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !requests.isEmpty {
-                SectionLabel("NEEDS A HAND")
+                SectionLabel("NEEDS A HAND", bundle: .module)
                 ForEach(HelpText.ordered(requests)) { r in
                     Button { env.router.open(.help(r.id)) } label: {
                         Row(Text(verbatim: HelpText.who(r)),
@@ -164,7 +164,7 @@ struct AskForHelp: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.s16) {
                     FlowChips(kinds: HelpKind.allCases, selected: $kind)
-                    Field("Note", text: $note, prompt: "Optional", limit: 120)
+                    Field("Note", text: $note, prompt: "Optional", bundle: .module, limit: 120)
                     Row(Text("Also show drivers nearby", bundle: .module),
                         subtitle: Text("Without your name, as \"A driver needs a hand\"", bundle: .module),
                         showsDivider: false,
@@ -177,7 +177,7 @@ struct AskForHelp: View {
                             .typeStyle(.foot).foregroundStyle(Color.sodium)
                     }
                     if let error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
-                    PrimaryButton("Ask for a hand", isLoading: posting) { post() }
+                    PrimaryButton("Ask for a hand", bundle: .module, isLoading: posting) { post() }
                         .disabled(kind == nil || posting || point == nil)
                 }
                 .padding(.horizontal, Space.margin)
@@ -258,7 +258,7 @@ private struct FlowChips: View {
     private var chips: some View { ForEach(kinds, id: \.self, content: chip) }
 
     private func chip(_ k: HelpKind) -> some View {
-        Chip(LocalizedStringKey(HelpText.name(k)), isSelected: selected == k) { selected = k }
+        Chip(verbatim: HelpText.name(k), isSelected: selected == k) { selected = k }
     }
 }
 
@@ -344,20 +344,20 @@ struct HelpDetail: View {
                     .typeStyle(.sub).foregroundStyle(Color.go)
             }
             HStack(spacing: Space.s12) {
-                PrimaryButton("I'm good", isLoading: busy) { end(r) }
-                SecondaryButton("Add an hour", isLoading: busy) { extend(r) }
+                PrimaryButton("I'm good", bundle: .module, isLoading: busy) { end(r) }
+                SecondaryButton("Add an hour", bundle: .module, isLoading: busy) { extend(r) }
             }
         } else {
             if r.isComing {
                 Text("They know you're on the way.", bundle: .module).typeStyle(.bodyStrong).foregroundStyle(Color.go)
-                PrimaryButton("Directions") { directions(r) }
+                PrimaryButton("Directions", bundle: .module) { directions(r) }
             } else {
                 if r.responderCount > 0 {
                     Text("\(r.responderCount) on the way", bundle: .module).typeStyle(.sub).foregroundStyle(Color.dust)
                 }
                 HStack(spacing: Space.s12) {
-                    PrimaryButton("On my way", isLoading: busy) { respond(r) }
-                    SecondaryButton("Directions") { directions(r) }
+                    PrimaryButton("On my way", bundle: .module, isLoading: busy) { respond(r) }
+                    SecondaryButton("Directions", bundle: .module) { directions(r) }
                 }
             }
         }

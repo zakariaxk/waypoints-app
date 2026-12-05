@@ -151,7 +151,7 @@ struct StopsSheet: View {
             VStack(alignment: .leading, spacing: Space.s12) {
                 HStack(spacing: Space.s8) {
                     ForEach(StopKind.allCases) { kind in
-                        Chip(kind.title, isSelected: model.stopKind == kind) { model.findStops(kind) }
+                        Chip(kind.title, bundle: .module, isSelected: model.stopKind == kind) { model.findStops(kind) }
                     }
                 }
                 .padding(.horizontal, Space.margin)
