@@ -18,7 +18,6 @@ import (
 	"waypoints/server/internal/bus/natsbus"
 	"waypoints/server/internal/convoy"
 	"waypoints/server/internal/eta"
-	"waypoints/server/internal/geo"
 	"waypoints/server/internal/help"
 	"waypoints/server/internal/hub"
 	"waypoints/server/internal/privacy"
@@ -39,7 +38,6 @@ var registrations = []struct {
 	{"bus", bus.Register},         // in-process bus
 	{"natsbus", natsbus.Register}, // replaces the bus when NATS_URL is set
 	{"auth", auth.Register},
-	{"geo", geo.Register},
 	{"privacy", privacy.Register},
 	{"hub", hub.Register},
 	{"push", push.Register},

@@ -40,9 +40,6 @@ func newSuspensions(st *store.Store, log *slog.Logger) *suspensions {
 }
 
 func (s *suspensions) suspended(ctx context.Context, userID string) bool {
-	if s == nil || s.st == nil {
-		return false
-	}
 	now := time.Now()
 	s.mu.Lock()
 	e, ok := s.cache[userID]
@@ -52,7 +49,7 @@ func (s *suspensions) suspended(ctx context.Context, userID string) bool {
 	}
 
 	pool := s.st.Pool()
-	if pool == nil || !looksLikeUUID(userID) {
+	if pool == nil || !IsUUID(userID) {
 		return false
 	}
 	qctx, cancel := context.WithTimeout(ctx, 2*time.Second)
@@ -82,7 +79,8 @@ func (s *suspensions) suspended(ctx context.Context, userID string) bool {
 	return suspended
 }
 
-func looksLikeUUID(s string) bool {
+// IsUUID reports whether s has the 8-4-4-4-12 hex shape of a uuid.
+func IsUUID(s string) bool {
 	if len(s) != 36 {
 		return false
 	}
@@ -107,23 +105,17 @@ func looksLikeUUID(s string) bool {
 // suspended while connected is dropped within one sweep (SAFE-7). Errors and
 // memory mode return nothing: fail open, as at connect.
 func (v *Verifier) SuspendedAmong(ctx context.Context, userIDs []string) []string {
-	if v == nil || v.susp == nil {
-		return nil
-	}
 	return v.susp.among(ctx, userIDs)
 }
 
 func (s *suspensions) among(ctx context.Context, userIDs []string) []string {
-	if s.st == nil {
-		return nil
-	}
 	pool := s.st.Pool()
 	if pool == nil {
 		return nil
 	}
 	ids := make([]string, 0, len(userIDs))
 	for _, id := range userIDs {
-		if looksLikeUUID(id) {
+		if IsUUID(id) {
 			ids = append(ids, id)
 		}
 	}

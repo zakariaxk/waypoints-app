@@ -57,16 +57,14 @@ type Verifier struct {
 	lastFetch time.Time
 	client    *http.Client
 
-	susp *suspensions // nil without a store
+	susp *suspensions
 }
 
 // Register provides *Verifier.
 func Register(a *app.App) {
 	log := a.Log.With("pkg", "auth")
-	v := &Verifier{keys: map[string]crypto.PublicKey{}, client: &http.Client{Timeout: 5 * time.Second}}
-	if st, ok := app.Lookup[*store.Store](a); ok {
-		v.susp = newSuspensions(st, log)
-	}
+	v := &Verifier{keys: map[string]crypto.PublicKey{}, client: &http.Client{Timeout: 5 * time.Second},
+		susp: newSuspensions(app.MustLookup[*store.Store](a), log)}
 	if u := strings.TrimRight(a.Config.SupabaseURL, "/"); u != "" {
 		v.jwksURL = u + "/auth/v1/.well-known/jwks.json"
 		v.issuer = u + "/auth/v1"
@@ -98,6 +96,9 @@ func Register(a *app.App) {
 	}
 	if v.jwksURL != "" {
 		a.OnStart("auth-jwks", func(ctx context.Context) error {
+			v.mu.Lock()
+			v.lastFetch = time.Now()
+			v.mu.Unlock()
 			if err := v.refresh(ctx); err != nil {
 				// Not fatal: keys are fetched again on the first unknown kid.
 				log.Warn("jwks fetch failed", "url", v.jwksURL, "err", err)
@@ -140,7 +141,7 @@ func (v *Verifier) Verify(ctx context.Context, token string) (Claims, error) {
 		kid, _ := t.Header["kid"].(string)
 		return v.key(ctx, kid)
 	})
-	if err != nil || claims.Subject == "" || claims.ExpiresAt == nil {
+	if err != nil || claims.Subject == "" {
 		return Claims{}, ErrUnauthorized
 	}
 	if v.susp.suspended(ctx, claims.Subject) {
@@ -160,10 +161,13 @@ func (v *Verifier) FromRequest(r *http.Request) (Claims, error) {
 }
 
 func (v *Verifier) key(ctx context.Context, kid string) (crypto.PublicKey, error) {
-	v.mu.RLock()
+	v.mu.Lock()
 	k, ok := v.keys[kid]
 	stale := time.Since(v.lastFetch) > 30*time.Second
-	v.mu.RUnlock()
+	if !ok && stale {
+		v.lastFetch = time.Now() // claimed under the lock: one refetch per 30 s, however many callers
+	}
+	v.mu.Unlock()
 	if ok {
 		return k, nil
 	}
@@ -192,10 +196,6 @@ type jwk struct {
 }
 
 func (v *Verifier) refresh(ctx context.Context) error {
-	v.mu.Lock()
-	v.lastFetch = time.Now()
-	v.mu.Unlock()
-
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, v.jwksURL, nil)
 	if err != nil {
 		return err

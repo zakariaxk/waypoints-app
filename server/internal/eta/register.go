@@ -7,11 +7,12 @@ package eta
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"math"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"waypoints/server/internal/api"
 	"waypoints/server/internal/app"
@@ -45,7 +46,7 @@ func Register(a *app.App) {
 		store: app.MustLookup[*store.Store](a),
 		limit: api.NewLimiter(10, time.Hour),
 	}
-	s.push, _ = app.Lookup[*push.Service](a)
+	s.push = app.MustLookup[*push.Service](a)
 	v := app.MustLookup[*auth.Verifier](a)
 	a.Mux.HandleFunc("POST /v1/eta", api.Authed(v, s.share))
 	app.Provide(a, s)
@@ -55,7 +56,7 @@ type body struct {
 	Recipients  []string  `json:"recipients"`
 	Destination string    `json:"destination"`
 	ArriveAt    time.Time `json:"arrive_at"`
-	MeetID      *string   `json:"meet_id"`
+	MeetID      string    `json:"meet_id"`
 }
 
 type result struct {
@@ -79,12 +80,18 @@ func (s *Service) share(w http.ResponseWriter, r *http.Request, c auth.Claims) {
 		api.Error(w, http.StatusBadRequest, "arrive_at")
 		return
 	}
-	if len(b.Recipients) > maxRecipients {
+	if len(b.Recipients) > maxRecipients || len(b.Recipients) == 0 && b.MeetID == "" {
 		api.Error(w, http.StatusBadRequest, "recipients")
 		return
 	}
-	if len(b.Recipients) == 0 && b.MeetID == nil {
-		api.Error(w, http.StatusBadRequest, "recipients")
+	for _, id := range b.Recipients {
+		if !auth.IsUUID(id) {
+			api.Error(w, http.StatusBadRequest, "recipients")
+			return
+		}
+	}
+	if b.MeetID != "" && !auth.IsUUID(b.MeetID) {
+		api.Error(w, http.StatusBadRequest, "meet_id")
 		return
 	}
 	if !s.limit.Allow(c.UserID) {
@@ -98,11 +105,15 @@ func (s *Service) share(w http.ResponseWriter, r *http.Request, c auth.Claims) {
 	ctx := r.Context()
 	var out result
 
-	if b.MeetID != nil && *b.MeetID != "" {
+	if b.MeetID != "" {
 		tag, err := pool.Exec(ctx, `update public.meet_rsvps set on_the_way_until = $3
 			where meet_id = $1::uuid and user_id = $2::uuid and status = 'going'`,
-			*b.MeetID, c.UserID, b.ArriveAt.Add(onTheWayGrace))
-		out.OnTheWay = err == nil && tag.RowsAffected() > 0
+			b.MeetID, c.UserID, b.ArriveAt.Add(onTheWayGrace))
+		if err != nil {
+			api.Error(w, http.StatusServiceUnavailable, "database unavailable")
+			return
+		}
+		out.OnTheWay = tag.RowsAffected() > 0
 	}
 
 	var ids []string
@@ -114,42 +125,44 @@ func (s *Service) share(w http.ResponseWriter, r *http.Request, c auth.Claims) {
 				and greatest(f.requester_id, f.addressee_id) = greatest(u, $1::uuid))
 			and not exists (select 1 from public.blocks k where (k.blocker_id = u and k.blocked_id = $1::uuid)
 				or (k.blocker_id = $1::uuid and k.blocked_id = u))`, c.UserID, b.Recipients)
+		if err == nil {
+			ids, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		}
 		if err != nil {
-			api.Error(w, http.StatusBadRequest, "recipients")
+			api.Error(w, http.StatusServiceUnavailable, "database unavailable")
 			return
 		}
-		for rows.Next() {
-			var id string
-			if rows.Scan(&id) == nil {
-				ids = append(ids, id)
-			}
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil { slog.Warn("rows iteration", "err", err) }
 	}
 
-	if len(ids) > 0 && s.push != nil {
-		name := "A friend"
-		if p, err := s.store.Profile(ctx, c.UserID); err == nil && p.DisplayName != "" {
+	if len(ids) > 0 {
+		name := ""
+		if p, err := s.store.Profile(ctx, c.UserID); err == nil {
 			name = p.DisplayName
 		}
-		url := "waypoints://profile/" + c.UserID
-		if b.MeetID != nil && *b.MeetID != "" {
-			url = "waypoints://meet/" + *b.MeetID
-		}
-		n := push.Note{
-			Kind:    Kind,
-			Title:   name + " is on the way",
-			Body:    fmt.Sprintf("To %s. Arriving in about %s.", b.Destination, inAbout(b.ArriveAt.Sub(now))),
-			URL:     url,
-			ActorID: c.UserID,
-			// One notice per trip: a second tap for the same arrival minute does nothing.
-			Dedupe: fmt.Sprintf("eta:%s:%d", c.UserID, b.ArriveAt.Unix()/60),
-		}
-		go s.push.Send(context.WithoutCancel(ctx), ids, n)
+		go s.push.Send(context.WithoutCancel(ctx), ids, note(c.UserID, name, b, now))
 		out.Sent = len(ids)
 	}
 	api.JSON(w, http.StatusOK, out)
+}
+
+// note is the push one recipient gets. One notice per trip: a second tap for the same
+// arrival minute dedupes.
+func note(userID, name string, b body, now time.Time) push.Note {
+	if name == "" {
+		name = "A friend"
+	}
+	url := "waypoints://profile/" + userID
+	if b.MeetID != "" {
+		url = "waypoints://meet/" + b.MeetID
+	}
+	return push.Note{
+		Kind:    Kind,
+		Title:   name + " is on the way",
+		Body:    fmt.Sprintf("To %s. Arriving in about %s.", b.Destination, inAbout(b.ArriveAt.Sub(now))),
+		URL:     url,
+		ActorID: userID,
+		Dedupe:  fmt.Sprintf("eta:%s:%d", userID, b.ArriveAt.Unix()/60),
+	}
 }
 
 // inAbout is "12 min" or "1 h 5 min". The recipient's time zone is unknown here, so the

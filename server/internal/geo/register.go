@@ -8,8 +8,6 @@ import (
 	"math"
 
 	"github.com/uber/h3-go/v4"
-
-	"waypoints/server/internal/app"
 )
 
 // Resolutions used by the gateway (sections 2.5 and 7.3).
@@ -21,9 +19,6 @@ const (
 
 // MaxCover is the most cells a viewport subscribes to at one resolution.
 const MaxCover = 64
-
-// Register has nothing to wire; geo is a pure helper package.
-func Register(a *app.App) {}
 
 // E7 converts degrees to wire units.
 func E7(deg float64) int32 { return int32(math.Round(deg * 1e7)) }
@@ -54,12 +49,14 @@ func Parent(cell uint64, res int) uint64 {
 	return uint64(p)
 }
 
-// Centre returns the centre of a cell in wire units.
+// Centre returns the centre of a cell in wire units, or 0, 0 for an invalid
+// cell (h3 itself returns a point in Central Asia for cell 0).
 func Centre(cell uint64) (latE7, lngE7 int32) {
-	ll, err := h3.Cell(cell).LatLng()
-	if err != nil {
+	c := h3.Cell(cell)
+	if !c.IsValid() {
 		return 0, 0
 	}
+	ll, _ := c.LatLng() // errors only for an invalid cell
 	return E7(ll.Lat), E7(ll.Lng)
 }
 
