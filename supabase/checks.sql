@@ -680,8 +680,12 @@ begin
 
   ---------------------------------------------------------------- progress, safety
   insert into achievements (user_id, key) values (a::uuid, 'first_meet');
-  perform pg_temp.allow('achievements: readable by anyone, even signed out', 'anon',
+  perform pg_temp.allow('achievements: readable by signed-in users', b,
+    format($s$select 1 from achievements where user_id = %L$s$, a));
+  perform pg_temp.deny('achievements: anon cannot read', 'anon',
     $s$select 1 from achievements where key = 'first_meet'$s$);
+  perform pg_temp.deny('achievements: hidden from users the owner blocked', c,
+    format($s$select 1 from achievements where user_id = %L$s$, a));
   perform pg_temp.deny('achievements: users cannot award themselves', a,
     format($s$insert into achievements (user_id, key) values (%L, 'convoy_leader')$s$, a));
 
@@ -700,6 +704,8 @@ begin
   perform pg_temp.deny('race_results: run must use own car', a,
     format($s$insert into race_results (user_id, car_id, et_ms) values (%L, %L, 13000)$s$, a, car_b));
   perform pg_temp.allow('race_results: readable by signed-in users', b,
+    format($s$select 1 from race_results where user_id = %L$s$, a));
+  perform pg_temp.deny('race_results: hidden across a block', c,
     format($s$select 1 from race_results where user_id = %L$s$, a));
   perform pg_temp.deny('race_results: input log capped at 4 KB', a,
     format($s$insert into race_results (user_id, car_id, et_ms, input_log) values (%L, %L, 15000, decode(repeat('00', 5000), 'hex'))$s$, a, car_a), '23514');
@@ -740,6 +746,11 @@ begin
   perform pg_temp.deny('convoys: users cannot write', a,
     $s$insert into convoys (id, join_code, state) values ('chk-convoy-2', 'CHKJOIN2', '{}')$s$);
   perform pg_temp.deny('convoys: anon cannot read', 'anon', $s$select 1 from convoys$s$);
+  perform pg_temp.allow('convoys: an ended convoy frees its join code', 'service',
+    $s$with e as (insert into convoys (id, join_code, state, ended) values ('chk-convoy-old', 'CHKREUSE', '{}', true))
+      insert into convoys (id, join_code, state) values ('chk-convoy-new', 'CHKREUSE', '{}')$s$);
+  perform pg_temp.deny('convoys: two live convoys cannot share a join code', 'service',
+    $s$insert into convoys (id, join_code, state) values ('chk-convoy-dup', 'CHKJOIN1', '{}')$s$, '23505');
 
   ---------------------------------------------------------------- push
   perform pg_temp.allow('notification_prefs: owner saves own', a,
@@ -890,6 +901,10 @@ begin
     $s$select 1 from feed_for_you(0, 10)$s$);
   perform pg_temp.allow('showdown_week_top: ranks this week''s winners', b,
     format($s$select 1 from showdown_week_top('street') where car_id = %L$s$, car_b));
+  insert into blocks (blocker_id, blocked_id) values (b::uuid, c::uuid);
+  perform pg_temp.deny('showdown_week_top: hides cars across a block', c,
+    format($s$select 1 from showdown_week_top('street') where car_id = %L$s$, car_b));
+  delete from blocks where blocker_id = b::uuid and blocked_id = c::uuid;
   perform pg_temp.deny('showdown_week_top: not callable by anon', 'anon',
     $s$select 1 from showdown_week_top('street')$s$);
   perform pg_temp.deny('showdown_close_week: service role only', a,
@@ -1417,6 +1432,12 @@ begin
   perform pg_temp.deny('w11h constraints: convoy join code format', 'service',
     $s$insert into convoys (id, join_code, state) values ('chk-convoy-bad', 'bad code!', '{}')$s$, '23514');
 
+  -- default privileges: a function created now is not executable by anon (T-S1)
+  execute 'create function public.w11h_probe_fn() returns int language sql as $$ select 1 $$';
+  perform pg_temp.truth('w11h defaults: anon cannot execute new public functions',
+    not has_function_privilege('anon', 'public.w11h_probe_fn()', 'execute'));
+  execute 'drop function public.w11h_probe_fn()';
+
   -- default privileges: a table created now grants anon nothing
   execute 'create table public.w11h_probe (id int)';
   perform pg_temp.truth('w11h defaults: anon has no privileges on new public tables',
@@ -1841,7 +1862,10 @@ begin
     $s$select 1 from road_loops where id = 'cccccccc-0000-4000-8109-00000000000a'$s$);
 
   insert into road_ratings (road_id, user_id, surface, scenery, traffic)
-    values ('cccccccc-0000-4000-8007-00000000000a', b::uuid, 4, 3, 5) on conflict do nothing;
+    values ('cccccccc-0000-4000-8007-00000000000a', b::uuid, 4, 3, 5),
+           ('cccccccc-0000-4000-8007-00000000000a', a::uuid, 2, 2, 2) on conflict do nothing;
+  perform pg_temp.deny('road_ratings: hidden across a block', c,
+    format($s$select 1 from road_ratings where user_id = %L$s$, a));
   perform pg_temp.allow('road_ratings: readable by signed-in users', a,
     $s$select 1 from road_ratings where road_id = 'cccccccc-0000-4000-8007-00000000000a'$s$);
   perform pg_temp.deny('road_ratings: anon cannot read', 'anon',

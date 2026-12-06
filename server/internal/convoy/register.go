@@ -452,6 +452,20 @@ func validJoinCode(code string) bool {
 
 // randomCode draws n characters from codeAlphabet. 32 divides 256, so taking
 // each random byte modulo 32 is unbiased; crypto/rand.Read never fails.
+// freeCode returns a join code no live convoy holds, on this node or (through the
+// mirror) another one; ended convoys free theirs (T-G4).
+func (s *Service) freeCode(ctx context.Context) string {
+	for {
+		code := randomCode(6)
+		s.mu.Lock()
+		_, taken := s.byCode[code]
+		s.mu.Unlock()
+		if !taken && s.load(ctx, "join_code = $1", code) == nil {
+			return code
+		}
+	}
+}
+
 func randomCode(n int) string {
 	b := make([]byte, n)
 	_, _ = rand.Read(b)
@@ -490,7 +504,7 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request, cl auth.Claims)
 		api.Error(w, http.StatusUnauthorized, "no profile")
 		return
 	}
-	c := &Convoy{ID: randomCode(12), JoinCode: randomCode(6), Name: b.Name, LeaderID: cl.UserID, LeaderUID: uid,
+	c := &Convoy{ID: randomCode(12), JoinCode: s.freeCode(r.Context()), Name: b.Name, LeaderID: cl.UserID, LeaderUID: uid,
 		MemberUIDs: []uint64{uid}, Destination: b.Destination, Polyline: b.Polyline}
 	s.mu.Lock()
 	s.byID[c.ID] = c
