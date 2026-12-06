@@ -864,7 +864,7 @@ struct LiveProgress: ProgressRepository {
         ]
         return Self.targets.map { key, target in
             let c = min(current[key] ?? (earned[key] != nil ? target : 0), target)
-            return AchievementProgress(key: key, current: c, target: target, earnedAt: earned[key] ?? (c >= target && current[key] != nil ? .now : nil))
+            return AchievementProgress(key: key, current: c, target: target, earnedAt: earned[key])
         }
     }
 

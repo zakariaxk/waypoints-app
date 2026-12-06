@@ -58,14 +58,15 @@ public enum FiringLayout: String, Sendable, Hashable, CaseIterable {
         }
     }
 
-    public static func from(cylinders: Int, flat: Bool, crossPlane: Bool, rotary: Bool) -> FiringLayout {
+    /// `twoBank`: a V or flat engine (two exhaust banks).
+    public static func from(cylinders: Int, twoBank: Bool, crossPlane: Bool, rotary: Bool) -> FiringLayout {
         if rotary { return .rotary }
         switch cylinders {
         case 8...: return crossPlane ? .crossPlaneV8 : .flatPlaneV8
-        // A flat-6 fires evenly every 120° and alternates banks, which is the v6 table.
-        case 6: return flat ? .v6 : .inline6
+        // A V6 and a flat-6 both fire evenly every 120° and alternate banks: the v6 table.
+        case 6: return twoBank ? .v6 : .inline6
         case 5: return .inline6
-        default: return flat ? .boxer4 : .inline4
+        default: return twoBank ? .boxer4 : .inline4
         }
     }
 }
@@ -95,7 +96,7 @@ public extension SoundProfile {
     /// The synthesizer profile for a spec (already `modified` by its mods) and those mods:
     /// the one recipe the simulator, the Strip, and the drive share (GME-4).
     static func from(_ spec: VehicleSpec, mods: [Mod]) -> SoundProfile {
-        var p = SoundProfile(layout: .from(cylinders: spec.cylinders, flat: spec.layout == .flat,
+        var p = SoundProfile(layout: .from(cylinders: spec.cylinders, twoBank: spec.layout == .flat || spec.layout == .v,
                                            crossPlane: spec.crankPlane == .cross, rotary: spec.layout == .rotary),
                              redline: spec.redline, whistle: spec.aspiration == .turbo || spec.aspiration == .twinCharged)
         if spec.aspiration == .supercharged { p.whine = true }

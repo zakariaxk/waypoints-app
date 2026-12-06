@@ -26,6 +26,7 @@ import Testing
         #expect(try await meets.myRSVP(for: sundayMeet)?.status == .maybe)
         try await meets.setRSVP(.going, for: sundayMeet, car: nil)
         #expect(try await meets.rsvps(for: sundayMeet).contains { $0.userID == Live.Seed.omar.id && $0.status == .going })
+        #expect(try await meets.upcomingMeets(for: Live.Seed.omar.id).contains { $0.id == sundayMeet })
         try await meets.clearRSVP(for: sundayMeet)
         #expect(try await meets.myRSVP(for: sundayMeet) == nil)
 

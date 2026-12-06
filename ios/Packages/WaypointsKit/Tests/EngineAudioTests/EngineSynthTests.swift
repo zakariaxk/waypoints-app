@@ -123,13 +123,13 @@ import Testing
     }
 
     @Test func layoutFromEngineShape() {
-        #expect(FiringLayout.from(cylinders: 4, flat: false, crossPlane: false, rotary: true) == .rotary)
-        #expect(FiringLayout.from(cylinders: 12, flat: false, crossPlane: true, rotary: false) == .crossPlaneV8)
-        #expect(FiringLayout.from(cylinders: 8, flat: false, crossPlane: false, rotary: false) == .flatPlaneV8)
-        #expect(FiringLayout.from(cylinders: 6, flat: true, crossPlane: false, rotary: false) == .v6)
-        #expect(FiringLayout.from(cylinders: 6, flat: false, crossPlane: false, rotary: false) == .inline6)
-        #expect(FiringLayout.from(cylinders: 5, flat: false, crossPlane: false, rotary: false) == .inline6)
-        #expect(FiringLayout.from(cylinders: 4, flat: true, crossPlane: false, rotary: false) == .boxer4)
-        #expect(FiringLayout.from(cylinders: 3, flat: false, crossPlane: false, rotary: false) == .inline4)
+        #expect(FiringLayout.from(cylinders: 4, twoBank: false, crossPlane: false, rotary: true) == .rotary)
+        #expect(FiringLayout.from(cylinders: 12, twoBank: false, crossPlane: true, rotary: false) == .crossPlaneV8)
+        #expect(FiringLayout.from(cylinders: 8, twoBank: false, crossPlane: false, rotary: false) == .flatPlaneV8)
+        #expect(FiringLayout.from(cylinders: 6, twoBank: true, crossPlane: false, rotary: false) == .v6)
+        #expect(FiringLayout.from(cylinders: 6, twoBank: false, crossPlane: false, rotary: false) == .inline6)
+        #expect(FiringLayout.from(cylinders: 5, twoBank: false, crossPlane: false, rotary: false) == .inline6)
+        #expect(FiringLayout.from(cylinders: 4, twoBank: true, crossPlane: false, rotary: false) == .boxer4)
+        #expect(FiringLayout.from(cylinders: 3, twoBank: false, crossPlane: false, rotary: false) == .inline4)
     }
 }

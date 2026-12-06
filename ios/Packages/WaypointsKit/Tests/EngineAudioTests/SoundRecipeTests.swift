@@ -13,6 +13,11 @@ private func mod(_ id: String) -> Mod { ModCatalog.mod(id)! }
         #expect(SoundProfile.from(turbo, mods: []).whistle)
         var sc = na; sc.aspiration = .supercharged
         #expect(SoundProfile.from(sc, mods: []).whine)
+        #expect(p.layout == .crossPlaneV8)
+        var v6 = na; v6.cylinders = 6
+        #expect(SoundProfile.from(v6, mods: []).layout == .v6)   // T-G5: a V6 was played as an inline-6
+        v6.layout = .inline
+        #expect(SoundProfile.from(v6, mods: []).layout == .inline6)
     }
 
     @Test func modsStackAndGainIsCapped() {

@@ -30,18 +30,17 @@ struct LiveMeets: MeetRepository {
 
     func upcomingMeets(for user: UserID) async throws -> [Meet] {
         try await ctx.run {
-            struct Row: Decodable { let meetId: UUID }
-            // Newest 100 RSVPs keep the `in` filter inside a URL; a user attends far fewer.
-            let rsvps: [Row] = try await ctx.table("meet_rsvps").select("meet_id").eq("user_id", value: user.key)
-                .order("created_at", ascending: false).limit(100).execute().value
-            var filter = "host_id.eq.\(user.key)"
-            if !rsvps.isEmpty {
-                filter += ",id.in.(\(rsvps.map { $0.meetId.uuidString.lowercased() }.joined(separator: ",")))"
-            }
-            let rows: [MeetRow] = try await ctx.table("meets").select().or(filter)
+            // Hosted, then RSVP'd through an inner join (every RSVP counts, not only the newest 100).
+            let hosted: [MeetRow] = try await ctx.table("meets").select().eq("host_id", value: user.key)
                 .gt("ends_at", value: Date.now).is("cancelled_at", value: nil)
                 .order("starts_at").limit(100).execute().value
-            return rows.map(\.model)
+            let going: [MeetRow] = try await ctx.table("meets").select("*, meet_rsvps!inner(user_id)")
+                .eq("meet_rsvps.user_id", value: user.key)
+                .gt("ends_at", value: Date.now).is("cancelled_at", value: nil)
+                .order("starts_at").limit(100).execute().value
+            var seen = Set<MeetID>()
+            return (hosted + going).map(\.model).filter { seen.insert($0.id).inserted }
+                .sorted { $0.startsAt < $1.startsAt }.prefix(100).map { $0 }
         }
     }
 
