@@ -6,6 +6,28 @@ import SwiftUI
 
 // MARK: G3 Car
 
+extension ShowdownClass {
+    /// The class names in "Enter Showdown".
+    var title: String {
+        switch self {
+        case .street: String(localized: "Street", bundle: .module)
+        case .built: String(localized: "Built", bundle: .module)
+        case .show: String(localized: "Show", bundle: .module)
+        case .classic: String(localized: "Classic", bundle: .module)
+        }
+    }
+}
+
+extension Clearance {
+    var title: String {
+        switch self {
+        case .stock: String(localized: "Stock", bundle: .module)
+        case .lowered: String(localized: "Lowered", bundle: .module)
+        case .slammed: String(localized: "Slammed", bundle: .module)
+        }
+    }
+}
+
 @MainActor
 @Observable
 final class CarModel {
@@ -175,7 +197,7 @@ struct CarScreen: View {
         }
         .confirmationDialog(Text("Enter Showdown", bundle: .module), isPresented: $askShowdown) {
             ForEach(ShowdownClass.allCases, id: \.self) { c in
-                Button(c.rawValue.capitalized) {
+                Button(c.title) {
                     Task {
                         do { model.showdown = try await ctx.env.showdown.enter(model.carID, class: c) } catch WaypointsError.rateLimited {
                             toast = ToastMessage(Text(GarageCopy.rateLimited))
@@ -341,7 +363,7 @@ struct CarScreen: View {
                 actionRow(Text("Test drive", bundle: .module)) { ctx.env.router.open(.drive(car.id)) }
             }
             if let entry = model.showdown {
-                Row(Text("In Showdown · \(entry.showdownClass.rawValue.capitalized)", bundle: .module),
+                Row(Text("In Showdown · \(entry.showdownClass.title)", bundle: .module),
                     trailing: { Text(readout: entry.rating.formatted(.number), token: .readoutS) })
             } else if !ctx.registry.feedModes.isEmpty {
                 actionRow(Text("Enter Showdown", bundle: .module)) { askShowdown = true }
@@ -493,7 +515,7 @@ struct CarScreen: View {
             (String(localized: "Drivetrain", bundle: .module), (o.drivetrain ?? v?.drive)?.rawValue.uppercased(), o.drivetrain != nil),
             (String(localized: "Transmission", bundle: .module), v?.transmission, o.gears != nil),
             (String(localized: "Weight", bundle: .module), (o.weightLb ?? v?.weightLb).map(GarageUnits.weight(lb:)), o.weightLb != nil),
-            (String(localized: "Clearance", bundle: .module), car.clearance.rawValue.capitalized, car.clearance != .stock),
+            (String(localized: "Clearance", bundle: .module), car.clearance.title, car.clearance != .stock),
         ]
         return VStack(alignment: .leading, spacing: 0) {
             SectionLabel("SPECS", bundle: .module)
@@ -515,7 +537,7 @@ struct CarScreen: View {
                 .buttonStyle(RowButtonStyle())
                 Menu {
                     ForEach(Clearance.allCases, id: \.self) { c in
-                        Button(c.rawValue.capitalized) {
+                        Button(c.title) {
                             var updated = car
                             updated.clearance = c
                             Task {

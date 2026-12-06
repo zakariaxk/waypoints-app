@@ -43,6 +43,8 @@ struct GuideDetailScreen: View {
                 content(guide)
             } else if failed {
                 ErrorState(Text("Couldn't load this guide.", bundle: .module)) { Task { await load() } }
+            } else {
+                SkeletonRow()
             }
         }
         .background(Color.asphalt.ignoresSafeArea())

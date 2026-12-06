@@ -107,6 +107,12 @@ extension Listing {
         String(localized: "Would you take \(Format.money(cents: priceCents)) for \(title)?", bundle: .module)
     }
 
+    /// MKT-4: the car an edited listing stays tied to. Only a car listing keeps one, or the
+    /// car page would still read "Listed for" (GAR-20) after it became a part or wanted ad.
+    func keptCar(as kind: ListingKind, picked: CarID?) -> CarID? {
+        kind == .car ? (picked ?? carID) : nil
+    }
+
     /// "Make an offer" is for someone else's live part or car.
     func offersOffer(to viewer: UserID?) -> Bool {
         sellerID != viewer && kind != .wanted && status == .active && !isExpired()

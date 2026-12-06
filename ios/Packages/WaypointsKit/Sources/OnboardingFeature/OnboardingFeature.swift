@@ -225,12 +225,17 @@ struct SignInView: View {
 
     private func show(_ e: any Error) {
         failed += 1
+        error = Self.message(for: e)
+    }
+
+    /// O1's error line for a failed sign-in step.
+    static func message(for e: any Error) -> String {
         switch e as? WaypointsError {
-        case .offline: error = String(localized: "You're offline. Connect to sign in.", bundle: .module)
-        case .invalid("code"): error = String(localized: "That code didn't match. Check the email and try again.", bundle: .module)
-        case .rateLimited: error = String(localized: "Too many tries. Wait a minute and try again.", bundle: .module)
-        case .suspended: error = AccountSuspension.message
-        default: error = String(localized: "Couldn't sign in. Check your connection and try again.", bundle: .module)
+        case .offline: String(localized: "You're offline. Connect to sign in.", bundle: .module)
+        case .invalid("code"): String(localized: "That code didn't match. Check the email and try again.", bundle: .module)
+        case .rateLimited: String(localized: "Too many tries. Wait a minute and try again.", bundle: .module)
+        case .suspended: AccountSuspension.message
+        default: String(localized: "Couldn't sign in. Check your connection and try again.", bundle: .module)
         }
     }
 

@@ -92,129 +92,35 @@ enum Showdown {
 
 // MARK: F4
 
-struct ShowdownView: View {
+/// F4's state: the class, the pair on screen, and the pick in flight.
+@MainActor
+@Observable
+final class ShowdownModel {
     let env: AppEnvironment
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var cls: ShowdownClass = .street
-    @State private var pair: ShowdownPair?
-    @State private var loading = true
-    @State private var failed = false
-    @State private var winner: CarID?
-    @State private var movement: String?
-    @State private var drag: CGFloat = 0
-    @State private var thud = 0
-    @State private var set = 0
-    @State private var showRankings = false
-    @State private var entryCounts: [CarID: Int] = [:]
+    var cls: ShowdownClass = .street
+    var pair: ShowdownPair?
+    var loading = true
+    var failed = false
+    var winner: CarID?
+    var movement: String?
+    var thud = 0
+    var entryCounts: [CarID: Int] = [:]
     /// "est. hp" per contender, from its catalog variant and mods (F4).
-    @State private var estimates: [CarID: ClosedRange<Double>] = [:]
-    @State private var toast: ToastMessage?
+    var estimates: [CarID: ClosedRange<Double>] = [:]
+    var toast: ToastMessage?
 
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: Space.s8) {
-                ForEach(ShowdownClass.allCases, id: \.self) { c in
-                    Chip(c.title, bundle: .module, isSelected: cls == c) { cls = c; Task { await next() } }
-                }
-                Spacer()
-                IconButton("list.number", label: "Rankings", bundle: .module) { showRankings = true }
-            }
-            .padding(.horizontal, Space.margin)
-            .padding(.vertical, Space.s8)
-            if let pair {
-                GeometryReader { geo in
-                    let height = (geo.size.height - Space.s2) / 2
-                    VStack(spacing: Space.s2) {
-                        half(pair.left, top: true, width: geo.size.width, height: height)
-                        half(pair.right, top: false, width: geo.size.width, height: height)
-                    }
-                }
-            } else if loading {
-                SkeletonBlock(height: Size.row * 6).padding(Space.margin)
-                Spacer()
-            } else if failed {
-                ErrorState(Text("Couldn't load the next pair.", bundle: .module)) { Task { await next() } }
-            } else {
-                Spacer()
-                EmptyState("You've judged every pair in \(cls.name). Try another class.", actionTitle: "Next class", bundle: .module) {
-                    cls = cls.next
-                    Task { await next() }
-                }
-                Spacer()
-            }
-            if pair != nil {
-                QuietButton("Skip", bundle: .module) { Task { await next() } }.padding(.bottom, Space.s8)
-            }
-        }
-        .background(Color.asphalt)
-        .haptic(.thud, trigger: thud)
-        .haptic(.set, trigger: set)
-        .toast($toast)
-        .navigationDestination(isPresented: $showRankings) { RankingsView(env: env, cls: cls) }
-        .task { if pair == nil { await next() } }
-    }
+    init(env: AppEnvironment) { self.env = env }
 
-    private func half(_ c: ShowdownContender, top: Bool, width: CGFloat, height: CGFloat) -> some View {
-        let isWinner = winner == c.car.id
-        let hidden = winner != nil && !isWinner
-        let paint = c.car.colorHex.flatMap { Color(paintHex: $0) } ?? .dust
-        return ZStack(alignment: top ? .bottomLeading : .topLeading) {
-            // Full-bleed at the half's own ratio; taps go to the half (pick), not to the photo viewer.
-            MediaView(url: c.photos.first.map { env.media.publicURL(bucket: .cars, path: $0.path) },
-                      aspectRatio: width / max(isWinner ? height * 2 : height, 1), cornerRadius: 0,
-                      label: Text(verbatim: c.car.fullLabel))
-                .frame(height: isWinner ? height * 2 : height)
-                .clipped()
-                .allowsHitTesting(false)
-            VStack(alignment: .leading, spacing: Space.s4) {
-                Button { env.router.open(.car(c.car.id)) } label: { CarBadge(c.car.shortLabel, icon: c.owner.markerIcon, paint: paint) }
-                Text(verbatim: "@\(c.owner.handle)").typeStyle(.foot).foregroundStyle(Color.chalk)
-                HStack(spacing: Space.s16) {
-                    if let hp = estimates[c.car.id] { Readout(Format.range(hp), label: "est. hp", bundle: .module, token: .readoutS) }
-                    Readout((entryCounts[c.car.id] ?? 0).formatted(.number), label: "build entries", bundle: .module, token: .readoutS)
-                }
-                if isWinner, let movement { Text(verbatim: movement).typeStyle(.readoutM).foregroundStyle(Color.go) }
-            }
-            .padding(Space.s12)
-            .background(Color.tarmac, in: RoundedRectangle(cornerRadius: Radius.r12))
-            .padding(Space.s12)
-        }
-        .frame(height: hidden ? 0 : (isWinner ? height * 2 : height))
-        .opacity(hidden ? 0 : 1)
-        .offset(y: winner == nil ? (top ? max(0, drag) : min(0, drag)) : 0)
-        .contentShape(Rectangle())
-        .onTapGesture { pick(c) }
-        .gesture(DragGesture()
-            .onChanged { v in
-                let past = abs(drag) > Size.row
-                drag = v.translation.height
-                if !past && abs(drag) > Size.row { set += 1 }
-            }
-            .onEnded { v in
-                let toward = top ? v.translation.height > Size.row : v.translation.height < -Size.row
-                drag = 0
-                if toward { pick(c) }
-            })
-        .accessibilityElement(children: .ignore)
-        .accessibilityAddTraits(isWinner ? [.isButton, .isSelected] : .isButton)
-        .accessibilityLabel(Text("Pick \(c.car.fullLabel)", bundle: .module))
-        // The half reads as one control, so its readouts go in the value.
-        .accessibilityValue(Text(verbatim: "@\(c.owner.handle), ")
-            + (estimates[c.car.id].map { Text("est. \(Format.range($0)) hp, ", bundle: .module) } ?? Text(verbatim: ""))
-            + Text("\(entryCounts[c.car.id] ?? 0) build entries", bundle: .module))
-        .accessibilityHidden(hidden)
-        .accessibilityAction { pick(c) }
-        .accessibilityAction(named: Text("Open car", bundle: .module)) { env.router.open(.car(c.car.id)) }
-    }
-
-    private func pick(_ c: ShowdownContender) {
-        guard let pair, winner == nil else { return }
+    /// Votes for `c`, shows how it moved in its class, then loads the next pair. Returns the task.
+    @discardableResult
+    func pick(_ c: ShowdownContender, reduceMotion: Bool = false) -> Task<Void, Never>? {
+        guard let pair, winner == nil else { return nil }
         let loser = pair.left.car.id == c.car.id ? pair.right : pair.left
         thud += 1
         withMotion(.win, reduceMotion: reduceMotion) { winner = c.car.id }
-        Task {
-            // Snapshot the class: a chip tap mid-flight would otherwise rank the wrong one.
-            let votedClass = cls
+        // Snapshot the class: a chip tap mid-flight would otherwise rank the wrong one.
+        let votedClass = cls
+        return Task {
             let before = (try? await env.showdown.rankings(in: votedClass, period: .allTime, limit: 100))?.firstIndex { $0.car.id == c.car.id }
             do {
                 try await env.showdown.vote(winner: c.car.id, loser: loser.car.id)
@@ -228,7 +134,12 @@ struct ShowdownView: View {
         }
     }
 
-    private func next() async {
+    func choose(_ c: ShowdownClass) async {
+        cls = c
+        await next()
+    }
+
+    func next() async {
         let asked = cls
         loading = true
         winner = nil
@@ -251,3 +162,112 @@ struct ShowdownView: View {
     }
 }
 
+struct ShowdownView: View {
+    let env: AppEnvironment
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var model: ShowdownModel
+    @State private var drag: CGFloat = 0
+    @State private var set = 0
+    @State private var showRankings = false
+
+    init(env: AppEnvironment) {
+        self.env = env
+        _model = State(initialValue: ShowdownModel(env: env))
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: Space.s8) {
+                ForEach(ShowdownClass.allCases, id: \.self) { c in
+                    Chip(c.title, bundle: .module, isSelected: model.cls == c) { Task { await model.choose(c) } }
+                }
+                Spacer()
+                IconButton("list.number", label: "Rankings", bundle: .module) { showRankings = true }
+            }
+            .padding(.horizontal, Space.margin)
+            .padding(.vertical, Space.s8)
+            if let pair = model.pair {
+                GeometryReader { geo in
+                    let height = (geo.size.height - Space.s2) / 2
+                    VStack(spacing: Space.s2) {
+                        half(pair.left, top: true, width: geo.size.width, height: height)
+                        half(pair.right, top: false, width: geo.size.width, height: height)
+                    }
+                }
+            } else if model.loading {
+                SkeletonBlock(height: Size.row * 6).padding(Space.margin)
+                Spacer()
+            } else if model.failed {
+                ErrorState(Text("Couldn't load the next pair.", bundle: .module)) { Task { await model.next() } }
+            } else {
+                Spacer()
+                EmptyState("You've judged every pair in \(model.cls.name). Try another class.", actionTitle: "Next class", bundle: .module) {
+                    Task { await model.choose(model.cls.next) }
+                }
+                Spacer()
+            }
+            if model.pair != nil {
+                QuietButton("Skip", bundle: .module) { Task { await model.next() } }.padding(.bottom, Space.s8)
+            }
+        }
+        .background(Color.asphalt)
+        .haptic(.thud, trigger: model.thud)
+        .haptic(.set, trigger: set)
+        .toast($model.toast)
+        .navigationDestination(isPresented: $showRankings) { RankingsView(env: env, cls: model.cls) }
+        .task { if model.pair == nil { await model.next() } }
+    }
+
+    private func half(_ c: ShowdownContender, top: Bool, width: CGFloat, height: CGFloat) -> some View {
+        let isWinner = model.winner == c.car.id
+        let hidden = model.winner != nil && !isWinner
+        let paint = c.car.colorHex.flatMap { Color(paintHex: $0) } ?? .dust
+        return ZStack(alignment: top ? .bottomLeading : .topLeading) {
+            // Full-bleed at the half's own ratio; taps go to the half (pick), not to the photo viewer.
+            MediaView(url: c.photos.first.map { env.media.publicURL(bucket: .cars, path: $0.path) },
+                      aspectRatio: width / max(isWinner ? height * 2 : height, 1), cornerRadius: 0,
+                      label: Text(verbatim: c.car.fullLabel))
+                .frame(height: isWinner ? height * 2 : height)
+                .clipped()
+                .allowsHitTesting(false)
+            VStack(alignment: .leading, spacing: Space.s4) {
+                Button { env.router.open(.car(c.car.id)) } label: { CarBadge(c.car.shortLabel, icon: c.owner.markerIcon, paint: paint) }
+                Text(verbatim: "@\(c.owner.handle)").typeStyle(.foot).foregroundStyle(Color.chalk)
+                HStack(spacing: Space.s16) {
+                    if let hp = model.estimates[c.car.id] { Readout(Format.range(hp), label: "est. hp", bundle: .module, token: .readoutS) }
+                    Readout((model.entryCounts[c.car.id] ?? 0).formatted(.number), label: "build entries", bundle: .module, token: .readoutS)
+                }
+                if isWinner, let movement = model.movement { Text(verbatim: movement).typeStyle(.readoutM).foregroundStyle(Color.go) }
+            }
+            .padding(Space.s12)
+            .background(Color.tarmac, in: RoundedRectangle(cornerRadius: Radius.r12))
+            .padding(Space.s12)
+        }
+        .frame(height: hidden ? 0 : (isWinner ? height * 2 : height))
+        .opacity(hidden ? 0 : 1)
+        .offset(y: model.winner == nil ? (top ? max(0, drag) : min(0, drag)) : 0)
+        .contentShape(Rectangle())
+        .onTapGesture { model.pick(c, reduceMotion: reduceMotion) }
+        .gesture(DragGesture()
+            .onChanged { v in
+                let past = abs(drag) > Size.row
+                drag = v.translation.height
+                if !past && abs(drag) > Size.row { set += 1 }
+            }
+            .onEnded { v in
+                let toward = top ? v.translation.height > Size.row : v.translation.height < -Size.row
+                drag = 0
+                if toward { model.pick(c, reduceMotion: reduceMotion) }
+            })
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(isWinner ? [.isButton, .isSelected] : .isButton)
+        .accessibilityLabel(Text("Pick \(c.car.fullLabel)", bundle: .module))
+        // The half reads as one control, so its readouts go in the value.
+        .accessibilityValue(Text(verbatim: "@\(c.owner.handle), ")
+            + (model.estimates[c.car.id].map { Text("est. \(Format.range($0)) hp, ", bundle: .module) } ?? Text(verbatim: ""))
+            + Text("\(model.entryCounts[c.car.id] ?? 0) build entries", bundle: .module))
+        .accessibilityHidden(hidden)
+        .accessibilityAction { model.pick(c, reduceMotion: reduceMotion) }
+        .accessibilityAction(named: Text("Open car", bundle: .module)) { env.router.open(.car(c.car.id)) }
+    }
+}

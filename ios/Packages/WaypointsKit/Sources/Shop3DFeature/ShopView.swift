@@ -109,7 +109,7 @@ public struct ShopView: View {
             Slider(value: stanceBinding, in: 0...2, step: 1)
                 .tint(.sodium)
                 .accessibilityLabel(Text("Stance", bundle: .module))
-                .accessibilityValue(Text(verbatim: model.clearance.rawValue.capitalized))
+                .accessibilityValue(stanceName)
             HStack {
                 Text("Stock", bundle: .module)
                 Spacer()
@@ -122,6 +122,14 @@ public struct ShopView: View {
         }
         .padding(.horizontal, Space.margin)
         .padding(.vertical, Space.s8)
+    }
+
+    private var stanceName: Text {
+        switch model.clearance {
+        case .stock: Text("Stock", bundle: .module)
+        case .lowered: Text("Lowered", bundle: .module)
+        case .slammed: Text("Slammed", bundle: .module)
+        }
     }
 
     private var stanceBinding: Binding<Double> {

@@ -123,7 +123,7 @@ final class ProfileModel {
         async let achievements = try? env.progress.achievements(of: id)
         cars = visible(await carList ?? [])
         posts = (await postList ?? []).filter { !hidden.contains(ContentRef(kind: .post, id: $0.id.description)) }
-        spots = (await spotList ?? []).filter { !hidden.contains(ContentRef(kind: .spot, id: $0.id.raw.uuidString)) }
+        spots = (await spotList ?? []).filter { !hidden.contains(ContentRef(kind: .spot, id: $0.id.description)) }
         earned = EarnedIcons.names(await achievements ?? [])
         for car in cars { photos[car.id] = try? await env.garage.photos(of: car.id).first }
         if userID == me {
@@ -568,7 +568,7 @@ struct SpottedView: View {
                                       label: Text(verbatim: "\(s.make) \(s.model), \(s.city)"))
                                 .contextMenu {
                                     Button(String(localized: "Report", bundle: .module)) {
-                                        ctx.env.router.open(.reportContent(ContentRef(kind: .spot, id: s.id.raw.uuidString)))
+                                        ctx.env.router.open(.reportContent(ContentRef(kind: .spot, id: s.id.description)))
                                     }
                                 }
                         }

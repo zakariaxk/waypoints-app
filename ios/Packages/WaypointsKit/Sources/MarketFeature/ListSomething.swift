@@ -183,7 +183,7 @@ struct ListSomething: View {
             if var l = editing {
                 l.kind = kind; l.title = title; l.priceCents = cents; l.condition = condition; l.description = description
                 l.fits = kind == .car ? nil : fits; l.region = region; l.category = cat
-                if let c = car { l.carID = c.id }
+                l.carID = l.keptCar(as: kind, picked: car?.id)
                 do {
                     _ = try await env.market.updateListing(l)
                     dismiss()
