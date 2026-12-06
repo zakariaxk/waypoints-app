@@ -51,6 +51,19 @@ final class PrivacyModel {
         }
     }
 
+    /// Ghost on until `until`, or off with nil.
+    func ghost(until: Date?) {
+        var s = settings
+        s.ghostUntil = until
+        save(s)
+    }
+
+    func set(_ key: WritableKeyPath<PrivacySettings, PrivacyLevel>, _ level: PrivacyLevel) {
+        var s = settings
+        s[keyPath: key] = level
+        save(s)
+    }
+
     func saveZones(_ new: [HomeZone]) {
         Task {
             do { try await env.location.setHomeZones(new) } catch {
@@ -75,9 +88,7 @@ struct PrivacyView: View {
             previews
             Row(Text("Ghost mode", bundle: .module), subtitle: PrivacyCopy.ghostLine(model.settings), trailing: {
                 Toggle(isOn: Binding(get: { model.settings.isGhost() }, set: { on in
-                    if on { askGhost = true } else {
-                        var s = model.settings; s.ghostUntil = nil; model.save(s)
-                    }
+                    if on { askGhost = true } else { model.ghost(until: nil) }
                 })) { Text("Ghost mode", bundle: .module) }.labelsHidden().tint(.sodium)
             })
             SectionLabel("WHO SEES YOU", bundle: .module)
@@ -117,9 +128,9 @@ struct PrivacyView: View {
             for await status in await model.env.location.authorization() { model.background = status == .always }
         }
         .confirmationDialog(Text("Go ghost", bundle: .module), isPresented: $askGhost) {
-            Button { ghost(until: .now.addingTimeInterval(3600)) } label: { Text("For 1 hour", bundle: .module) }
-            Button { ghost(until: PrivacyCopy.nextMorning()) } label: { Text("Until \(PrivacyCopy.nextMorning().formatted(date: .omitted, time: .shortened))", bundle: .module) }
-            Button { ghost(until: .distantFuture) } label: { Text("Until I turn it off", bundle: .module) }
+            Button { model.ghost(until: .now.addingTimeInterval(3600)) } label: { Text("For 1 hour", bundle: .module) }
+            Button { model.ghost(until: PrivacyCopy.nextMorning()) } label: { Text("Until \(PrivacyCopy.nextMorning().formatted(date: .omitted, time: .shortened))", bundle: .module) }
+            Button { model.ghost(until: .distantFuture) } label: { Text("Until I turn it off", bundle: .module) }
         }
         .alert(Text("Keep sharing when the app is closed", bundle: .module), isPresented: $askBackground) {
             Button { Task { await model.env.location.requestAlways() } } label: { Text("Turn on", bundle: .module) }
@@ -132,21 +143,11 @@ struct PrivacyView: View {
         }
     }
 
-    private func ghost(until: Date) {
-        var s = model.settings
-        s.ghostUntil = until
-        model.save(s)
-    }
-
     private func levelRow(_ title: LocalizedStringKey, _ key: WritableKeyPath<PrivacySettings, PrivacyLevel>,
                           options: [PrivacyLevel]) -> some View {
         Menu {
             ForEach(options, id: \.self) { level in
-                Button {
-                    var s = model.settings
-                    s[keyPath: key] = level
-                    model.save(s)
-                } label: {
+                Button { model.set(key, level) } label: {
                     Text(Self.name(level), bundle: .module)
                     Text(Self.blurb(level), bundle: .module)
                 }

@@ -75,45 +75,113 @@ struct EditProfile: View {
 
     private func save() {
         saving = true
+        let item = photo
+        let update = ProfileUpdate(handle: handle == original?.handle ? nil : handle.lowercased(), displayName: name, bio: bio,
+                                   homeRegion: region.isEmpty ? nil : region)
         Task {
-            do {
-                var avatar: String?
-                if let photo, let data = try await photo.loadTransferable(type: Data.self) {
-                    avatar = try await ctx.env.media.upload(data, contentType: "image/jpeg", to: .avatars, progress: { _ in }).path
-                }
-                try await ctx.env.profiles.updateMyProfile(ProfileUpdate(
-                    handle: handle == original?.handle ? nil : handle.lowercased(), displayName: name, bio: bio,
-                    avatarPath: avatar, homeRegion: region.isEmpty ? nil : region))
+            error = await EditProfile.save(update, env: ctx.env) { try await item?.loadTransferable(type: Data.self) }
+            if error == nil {
                 onSave()
                 dismiss()
-            } catch WaypointsError.conflict {
-                error = String(localized: "That handle is taken.", bundle: .module)
-            } catch WaypointsError.rateLimited {
-                error = GarageCopy.rateLimited
-            } catch {
-                self.error = String(localized: "Couldn't save. Check your connection and try again.", bundle: .module)
             }
             saving = false
+        }
+    }
+
+    /// G10: uploads the new avatar if there is one, then saves; nil on success, else the line to show.
+    static func save(_ update: ProfileUpdate, env: AppEnvironment, photo: () async throws -> Data?) async -> String? {
+        do {
+            var update = update
+            if let data = try await photo() {
+                update.avatarPath = try await env.media.upload(data, contentType: "image/jpeg", to: .avatars, progress: { _ in }).path
+            }
+            try await env.profiles.updateMyProfile(update)
+            return nil
+        } catch WaypointsError.conflict {
+            return String(localized: "That handle is taken.", bundle: .module)
+        } catch WaypointsError.rateLimited {
+            return GarageCopy.rateLimited
+        } catch {
+            return String(localized: "Couldn't save. Check your connection and try again.", bundle: .module)
         }
     }
 }
 
 // MARK: G11 Friends
 
+/// G11's lists and actions, out of the view so they can be tested.
+@MainActor
+@Observable
+final class FriendsModel {
+    let env: AppEnvironment
+    var friends: [Friend] = []
+    var requests: [FriendRequest] = []
+    var found: [Profile] = []
+    var handle = ""
+    var meID: UserID?
+    var requested: Set<UserID> = []
+    var sending: Set<UserID> = []
+    var toast: ToastMessage?
+
+    init(env: AppEnvironment) { self.env = env }
+
+    func load() async {
+        friends = (try? await env.friends.friends()) ?? []
+        requests = (try? await env.friends.incomingRequests()) ?? []
+        requested.formUnion(((try? await env.friends.outgoingRequests()) ?? []).map(\.profile.userID))
+        if let me = try? await env.profiles.myProfile() { handle = me.handle; meID = me.userID }
+    }
+
+    func search(_ query: String) async {
+        guard !query.isEmpty else { found = []; return }
+        found = (try? await env.profiles.search(query, limit: 20)) ?? []
+    }
+
+    func add(_ id: UserID) async {
+        guard !sending.contains(id) else { return }
+        sending.insert(id)
+        defer { sending.remove(id) }
+        askForNotifications()
+        do {
+            try await env.friends.sendRequest(to: id)
+            requested.insert(id)
+        } catch WaypointsError.rateLimited {
+            toast = ToastMessage(Text(GarageCopy.rateLimited))
+        } catch { toast = ToastMessage(Text(GarageCopy.failed)) }
+    }
+
+    func accept(_ id: UserID) async {
+        do { try await env.friends.acceptRequest(from: id) } catch { toast = ToastMessage(Text(GarageCopy.failed)) }
+        await load()
+    }
+
+    /// Unfriends, declines, or cancels.
+    func remove(_ id: UserID) async {
+        do { try await env.friends.remove(id) } catch { toast = ToastMessage(Text(GarageCopy.failed)) }
+        await load()
+    }
+}
+
 struct FriendsScreen: View {
     let ctx: GarageContext
+    @State private var model: FriendsModel
     @State private var tab = 0
-    @State private var friends: [Friend] = []
-    @State private var requests: [FriendRequest] = []
     @State private var query = ""
-    @State private var found: [Profile] = []
-    @State private var handle = ""
-    @State private var meID: UserID?
     @State private var scanning = false
-    @State private var requested: Set<UserID> = []
-    @State private var sending: Set<UserID> = []
-    @State private var toast: ToastMessage?
     @Environment(\.dismiss) private var dismiss
+
+    init(ctx: GarageContext) {
+        self.ctx = ctx
+        _model = State(initialValue: FriendsModel(env: ctx.env))
+    }
+
+    private var friends: [Friend] { model.friends }
+    private var requests: [FriendRequest] { model.requests }
+    private var found: [Profile] { model.found }
+    private var handle: String { model.handle }
+    private var meID: UserID? { model.meID }
+    private var requested: Set<UserID> { model.requested }
+    private var sending: Set<UserID> { model.sending }
 
     var body: some View {
         NavigationStack {
@@ -128,18 +196,7 @@ struct FriendsScreen: View {
                                 Avatar(name: p.displayName, size: .s40)
                             }, trailing: {
                                 SecondaryButton(friend ? "Friends" : requested.contains(p.userID) ? "Requested" : "Add", bundle: .module) {
-                                    guard !sending.contains(p.userID) else { return }
-                                    sending.insert(p.userID)
-                                    askForNotifications()
-                                    Task {
-                                        defer { sending.remove(p.userID) }
-                                        do {
-                                            try await ctx.env.friends.sendRequest(to: p.userID)
-                                            requested.insert(p.userID)
-                                        } catch WaypointsError.rateLimited {
-                                            toast = ToastMessage(Text(GarageCopy.rateLimited))
-                                        } catch { toast = ToastMessage(Text(GarageCopy.failed)) }
-                                    }
+                                    Task { await model.add(p.userID) }
                                 }
                                     .frame(width: Size.row * 2.2)
                                     .disabled(friend || requested.contains(p.userID) || sending.contains(p.userID))
@@ -168,8 +225,8 @@ struct FriendsScreen: View {
                             ForEach(friends) { f in
                                 Row(Text(verbatim: f.profile.displayName), subtitle: f.primaryCar.map { Text(verbatim: $0.shortLabel) },
                                     leading: { Avatar(name: f.profile.displayName, size: .s40) })
-                                    .swipeActions { Button(String(localized: "Remove", bundle: .module), role: .destructive) { remove(f.profile.userID) } }
-                                    .contextMenu { Button(String(localized: "Remove", bundle: .module), role: .destructive) { remove(f.profile.userID) } }
+                                    .swipeActions { Button(String(localized: "Remove", bundle: .module), role: .destructive) { Task { await model.remove(f.profile.userID) } } }
+                                    .contextMenu { Button(String(localized: "Remove", bundle: .module), role: .destructive) { Task { await model.remove(f.profile.userID) } } }
                             }
                         } else {
                             if requests.isEmpty {
@@ -180,16 +237,9 @@ struct FriendsScreen: View {
                                     Avatar(name: r.profile.displayName, size: .s40)
                                 }, trailing: {
                                     HStack {
-                                        SecondaryButton("Accept", bundle: .module) {
-                                            Task {
-                                                do { try await ctx.env.friends.acceptRequest(from: r.profile.userID) } catch {
-                                                    toast = ToastMessage(Text(GarageCopy.failed))
-                                                }
-                                                await load()
-                                            }
-                                        }
+                                        SecondaryButton("Accept", bundle: .module) { Task { await model.accept(r.profile.userID) } }
                                         .frame(width: Size.row * 1.8)
-                                        QuietButton("Decline", bundle: .module) { remove(r.profile.userID) }
+                                        QuietButton("Decline", bundle: .module) { Task { await model.remove(r.profile.userID) } }
                                     }
                                 })
                             }
@@ -200,7 +250,7 @@ struct FriendsScreen: View {
             .background(Color.asphalt.ignoresSafeArea())
             .navigationTitle(Text("Friends", bundle: .module))
             .navigationBarTitleDisplayMode(.inline)
-            .toast($toast)
+            .toast($model.toast)
         }
         .fullScreenCover(isPresented: $scanning) {
             ScanSheet { id in
@@ -209,27 +259,11 @@ struct FriendsScreen: View {
                 ctx.env.router.open(.profile(id))
             }
         }
-        .task { await load() }
+        .task { await model.load() }
         .task(id: query) {
-            guard !query.isEmpty else { found = []; return }
-            try? await Task.sleep(for: .milliseconds(250))
+            if !query.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
             guard !Task.isCancelled else { return }
-            let people = (try? await ctx.env.profiles.search(query, limit: 20)) ?? []
-            if !Task.isCancelled { found = people }
-        }
-    }
-
-    private func load() async {
-        friends = (try? await ctx.env.friends.friends()) ?? []
-        requests = (try? await ctx.env.friends.incomingRequests()) ?? []
-        requested.formUnion(((try? await ctx.env.friends.outgoingRequests()) ?? []).map(\.profile.userID))
-        if let me = try? await ctx.env.profiles.myProfile() { handle = me.handle; meID = me.userID }
-    }
-
-    private func remove(_ id: UserID) {
-        Task {
-            do { try await ctx.env.friends.remove(id) } catch { toast = ToastMessage(Text(GarageCopy.failed)) }
-            await load()
+            await model.search(query)
         }
     }
 }

@@ -139,41 +139,116 @@ struct VideoFile: Transferable {
     }
 }
 
-struct PostVideo: View {
+/// F3's draft: the picked video or photos, caption, and tags. Out of the view so it can be tested.
+@MainActor
+@Observable
+final class ComposeModel {
     let env: AppEnvironment
-    let uploader: Uploader
     /// FEED-12: a road pre-attached by the road sheet's "Post it" (route `.compose`).
-    var road: RoadID?
+    let road: RoadID?
+    var video: URL?
+    var duration = 0.0
+    var cover = 0.0
+    var poster: UIImage?
+    /// FEED-11: a photo post instead of a video, up to 6.
+    var photos: [UIImage] = []
+    var caption = ""
+    var cars: [Car] = []
+    var car: CarID?
+    var meets: [Meet] = []
+    var meet: MeetID?
+    var roadName: String?
+    var loadingMedia = false
+    var error: String?
+
+    init(env: AppEnvironment, road: RoadID?) { self.env = env; self.road = road }
+
+    var canPost: Bool { !loadingMedia && (video != nil && poster != nil || !photos.isEmpty) }
+
+    /// The cars and current meets to tag, and the pre-attached road's name.
+    func load() async {
+        if let me = await env.auth.currentSession()?.userID {
+            cars = (try? await env.garage.cars(of: me)) ?? []
+            meets = ((try? await env.meets.upcomingMeets(for: me)) ?? []).filter { $0.cancelledAt == nil && $0.startsAt <= .now }
+        }
+        if let road { roadName = (try? await env.roads.road(road))?.name }
+    }
+
+    /// A picked video replaces any photos; nil when the picker couldn't hand it over.
+    func use(video url: URL?) async {
+        guard let url else {
+            error = String(localized: "Couldn't load that video. Try another one.", bundle: .module)
+            return
+        }
+        error = nil
+        photos = []
+        video = url
+        cover = 0
+        duration = (try? await AVURLAsset(url: url).load(.duration).seconds) ?? 0
+        await makePoster()
+    }
+
+    /// Picked photos, in order, replace any video; the ones that aren't images are dropped.
+    func use(photos data: [Data]) {
+        let loaded = data.prefix(Post.maxPhotos).compactMap(UIImage.init(data:))
+        guard !loaded.isEmpty else {
+            error = String(localized: "Couldn't load those photos. Try others.", bundle: .module)
+            return
+        }
+        error = nil
+        photos = loaded
+        video = nil
+        poster = nil
+    }
+
+    func makePoster() async {
+        guard let video else { return }
+        let gen = AVAssetImageGenerator(asset: AVURLAsset(url: video))
+        gen.appliesPreferredTrackTransform = true
+        if let (cg, _) = try? await gen.image(at: CMTime(seconds: cover, preferredTimescale: 600)) { poster = UIImage(cgImage: cg) }
+    }
+
+    /// Hands the post to the uploader, which outlives the sheet; true when there was something to post.
+    func post(with uploader: Uploader) -> Bool {
+        if !photos.isEmpty {
+            uploader.post(photos: photos.compactMap { $0.jpegData(compressionQuality: 0.85) }, caption: caption, car: car, meet: meet, road: road)
+            return true
+        }
+        guard let video, let data = poster?.jpegData(compressionQuality: 0.8) else { return false }
+        uploader.post(video: video, poster: data, caption: caption, car: car, meet: meet, road: road, duration: min(duration, 30))
+        return true
+    }
+}
+
+struct PostVideo: View {
+    let uploader: Uploader
     @Environment(\.dismiss) private var dismiss
+    @State private var model: ComposeModel
     @State private var item: PhotosPickerItem?
     @State private var pick = false
-    @State private var video: URL?
-    @State private var duration = 0.0
-    @State private var cover = 0.0
-    @State private var poster: UIImage?
-    /// FEED-11: a photo post instead of a video, up to 6.
     @State private var photoItems: [PhotosPickerItem] = []
-    @State private var photos: [UIImage] = []
     @State private var pickPhotos = false
-    @State private var caption = ""
-    @State private var cars: [Car] = []
-    @State private var car: CarID?
-    @State private var meets: [Meet] = []
-    @State private var meet: MeetID?
-    @State private var roadName: String?
-    @State private var loadingMedia = false
-    @State private var error: String?
+
+    init(env: AppEnvironment, uploader: Uploader, road: RoadID? = nil) {
+        self.uploader = uploader
+        _model = State(initialValue: ComposeModel(env: env, road: road))
+    }
+
+    init(model: ComposeModel, uploader: Uploader) {
+        self.uploader = uploader
+        _model = State(initialValue: model)
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.s16) {
-                    if loadingMedia {
+                    if model.loadingMedia {
                         SkeletonBlock(height: Size.row * 3.5, cornerRadius: Radius.r12)
-                    } else if !photos.isEmpty {
+                    } else if !model.photos.isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: Space.s8) {
-                                ForEach(Array(photos.enumerated()), id: \.offset) { _, image in
+                                ForEach(Array(model.photos.enumerated()), id: \.offset) { _, image in
                                     Image(uiImage: image).resizable().aspectRatio(9.0 / 16.0, contentMode: .fill)
                                         .frame(width: Size.row * 2, height: Size.row * 3.5)
                                         .clipShape(RoundedRectangle(cornerRadius: Radius.r12))
@@ -181,14 +256,14 @@ struct PostVideo: View {
                             }
                         }
                         SecondaryButton("Choose photos", bundle: .module) { pickPhotos = true }
-                    } else if let poster {
+                    } else if let poster = model.poster {
                         Image(uiImage: poster).resizable().aspectRatio(9.0 / 16.0, contentMode: .fit)
                             .frame(maxHeight: Size.row * 6).clipShape(RoundedRectangle(cornerRadius: Radius.r12))
                         Text("Cover frame", bundle: .module).typeStyle(.foot).foregroundStyle(Color.dust)
-                        Slider(value: $cover, in: 0...max(min(duration, 30), 0.1)).tint(.sodium)
+                        Slider(value: $model.cover, in: 0...max(min(model.duration, 30), 0.1)).tint(.sodium)
                             .accessibilityLabel(Text("Cover frame", bundle: .module))
-                            .onChange(of: cover) { Task { await makePoster() } }
-                        if duration > 30 {
+                            .onChange(of: model.cover) { Task { await model.makePoster() } }
+                        if model.duration > 30 {
                             Text("Only the first 30 seconds are posted.", bundle: .module).typeStyle(.foot).foregroundStyle(Color.dust)
                         }
                         SecondaryButton("Choose a video", bundle: .module) { pick = true }
@@ -196,43 +271,33 @@ struct PostVideo: View {
                         SecondaryButton("Choose a video", bundle: .module) { pick = true }
                         SecondaryButton("Choose photos", bundle: .module) { pickPhotos = true }
                     }
-                    if let error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
-                    Field("Caption", text: $caption, bundle: .module, limit: FeedModel.captionLimit, axis: .vertical)
+                    if let error = model.error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
+                    Field("Caption", text: $model.caption, bundle: .module, limit: FeedModel.captionLimit, axis: .vertical)
                     Menu {
-                        Button { car = nil } label: { Text("No car", bundle: .module) }
-                        ForEach(cars) { c in Button { car = c.id } label: { Text(verbatim: c.shortLabel) } }
+                        Button { model.car = nil } label: { Text("No car", bundle: .module) }
+                        ForEach(model.cars) { c in Button { model.car = c.id } label: { Text(verbatim: c.shortLabel) } }
                     } label: {
                         Row(Text("Tag a car", bundle: .module), showsDivider: false, trailing: {
-                            Text(verbatim: cars.first { $0.id == car }?.shortLabel ?? "").typeStyle(.sub)
+                            Text(verbatim: model.cars.first { $0.id == model.car }?.shortLabel ?? "").typeStyle(.sub)
                         })
                     }
-                    if !meets.isEmpty {
+                    if !model.meets.isEmpty {
                         Menu {
-                            Button { meet = nil } label: { Text("No meet", bundle: .module) }
-                            ForEach(meets) { m in Button { meet = m.id } label: { Text(verbatim: m.title) } }
+                            Button { model.meet = nil } label: { Text("No meet", bundle: .module) }
+                            ForEach(model.meets) { m in Button { model.meet = m.id } label: { Text(verbatim: m.title) } }
                         } label: {
                             Row(Text("Tag a meet", bundle: .module), showsDivider: false, trailing: {
-                                Text(verbatim: meets.first { $0.id == meet }?.title ?? "").typeStyle(.sub)
+                                Text(verbatim: model.meets.first { $0.id == model.meet }?.title ?? "").typeStyle(.sub)
                             })
                         }
                     }
-                    if let roadName {
+                    if let roadName = model.roadName {
                         Row(Text("Tag a road", bundle: .module), showsDivider: false, trailing: {
                             Text(verbatim: roadName).typeStyle(.sub)
                         })
                     }
-                    PrimaryButton("Post", bundle: .module) {
-                        if !photos.isEmpty {
-                            let data = photos.compactMap { $0.jpegData(compressionQuality: 0.85) }
-                            uploader.post(photos: data, caption: caption, car: car, meet: meet, road: road)
-                            dismiss()
-                            return
-                        }
-                        guard let video, let data = poster?.jpegData(compressionQuality: 0.8) else { return }
-                        uploader.post(video: video, poster: data, caption: caption, car: car, meet: meet, road: road, duration: min(duration, 30))
-                        dismiss()
-                    }
-                    .disabled(loadingMedia || ((video == nil || poster == nil) && photos.isEmpty))
+                    PrimaryButton("Post", bundle: .module) { if model.post(with: uploader) { dismiss() } }
+                        .disabled(!model.canPost)
                 }
                 .padding(Space.margin)
             }
@@ -247,53 +312,24 @@ struct PostVideo: View {
         .onChange(of: item) {
             guard let item else { return }
             Task {
-                loadingMedia = true
-                defer { loadingMedia = false }
-                guard let file = try? await item.loadTransferable(type: VideoFile.self) else {
-                    error = String(localized: "Couldn't load that video. Try another one.", bundle: .module)
-                    return
-                }
-                error = nil
-                photos = []
+                model.loadingMedia = true
+                defer { model.loadingMedia = false }
                 photoItems = []
-                video = file.url
-                cover = 0
-                duration = (try? await AVURLAsset(url: file.url).load(.duration).seconds) ?? 0
-                await makePoster()
+                await model.use(video: try? await item.loadTransferable(type: VideoFile.self)?.url)
             }
         }
         .onChange(of: photoItems) {
             guard !photoItems.isEmpty else { return }
             Task {
-                loadingMedia = true
-                defer { loadingMedia = false }
-                var loaded: [UIImage] = []
+                model.loadingMedia = true
+                defer { model.loadingMedia = false }
+                var data: [Data] = []
                 for it in photoItems.prefix(Post.maxPhotos) {
-                    if let data = try? await it.loadTransferable(type: Data.self), let image = UIImage(data: data) { loaded.append(image) }
+                    if let d = try? await it.loadTransferable(type: Data.self) { data.append(d) }
                 }
-                guard !loaded.isEmpty else {
-                    error = String(localized: "Couldn't load those photos. Try others.", bundle: .module)
-                    return
-                }
-                error = nil
-                photos = loaded
-                video = nil
-                poster = nil
+                model.use(photos: data)
             }
         }
-        .task {
-            if let me = await env.auth.currentSession()?.userID {
-                cars = (try? await env.garage.cars(of: me)) ?? []
-                meets = ((try? await env.meets.upcomingMeets(for: me)) ?? []).filter { $0.cancelledAt == nil && $0.startsAt <= .now }
-            }
-            if let road { roadName = (try? await env.roads.road(road))?.name }
-        }
-    }
-
-    private func makePoster() async {
-        guard let video else { return }
-        let gen = AVAssetImageGenerator(asset: AVURLAsset(url: video))
-        gen.appliesPreferredTrackTransform = true
-        if let (cg, _) = try? await gen.image(at: CMTime(seconds: cover, preferredTimescale: 600)) { poster = UIImage(cgImage: cg) }
+        .task { await model.load() }
     }
 }

@@ -46,6 +46,7 @@ final class CarModel {
     var me: UserID?
     var uploading = false
     var failed = false
+    var toast: ToastMessage?
 
     init(ctx: GarageContext, carID: CarID) { self.ctx = ctx; self.carID = carID }
 
@@ -80,6 +81,69 @@ final class CarModel {
         listing = try? await env.market.activeListing(forCar: carID)
     }
 
+    func makePrimary() async {
+        do {
+            try await ctx.env.profiles.updateMyProfile(ProfileUpdate(primaryCarID: carID))
+            toast = ToastMessage(Text("Primary car set", bundle: .module))
+        } catch { toast = ToastMessage(Text(GarageCopy.failed)) }
+    }
+
+    /// True once the car is gone, with its pending service reminders.
+    func delete() async -> Bool {
+        do {
+            try await ctx.env.garage.deleteCar(carID)
+            for e in entries where e.remindOn != nil { ServiceReminder.cancel(e.id) }
+            return true
+        } catch {
+            toast = ToastMessage(Text(GarageCopy.failed))
+            return false
+        }
+    }
+
+    func enterShowdown(_ c: ShowdownClass) async {
+        do { showdown = try await ctx.env.showdown.enter(carID, class: c) } catch WaypointsError.rateLimited {
+            toast = ToastMessage(Text(GarageCopy.rateLimited))
+        } catch { toast = ToastMessage(Text(GarageCopy.failed)) }
+    }
+
+    func setClearance(_ c: Clearance) async {
+        guard var updated = car else { return }
+        updated.clearance = c
+        if let saved = try? await ctx.env.garage.updateCar(updated) { car = saved } else { toast = ToastMessage(Text(GarageCopy.failed)) }
+    }
+
+    func messageOwner() async {
+        guard let owner else { return }
+        if let t = try? await ctx.env.messages.openThread(with: owner.userID, listing: nil) {
+            ctx.env.router.open(.thread(t.id))
+        } else { toast = ToastMessage(Text(GarageCopy.failed)) }
+    }
+
+    /// GAR-19: marking a planned entry done stamps it today and drops it into the timeline.
+    func markDone(_ entry: BuildEntry) async {
+        var done = entry
+        done.isPlanned = false
+        done.happenedOn = .now
+        await update(done)
+    }
+
+    /// GAR-21: clearing a due reminder drops the "Service due" mark and the pending notification.
+    func clearReminder(_ entry: BuildEntry) async {
+        var cleared = entry
+        cleared.remindOn = nil
+        await update(cleared)
+    }
+
+    private func update(_ entry: BuildEntry) async {
+        do {
+            try await ctx.env.garage.updateBuildEntry(entry)
+            if entry.remindOn == nil { ServiceReminder.cancel(entry.id) }
+            await load()
+        } catch {
+            toast = ToastMessage(Text(GarageCopy.failed))
+        }
+    }
+
     func addPhoto(_ item: PhotosPickerItem) async -> Bool {
         uploading = true
         defer { uploading = false }
@@ -106,7 +170,6 @@ struct CarScreen: View {
     @State private var confirmDelete = false
     @State private var editSpecs = false
     @State private var shared: SharedImage?
-    @State private var toast: ToastMessage?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.displayScale) private var displayScale
 
@@ -152,14 +215,7 @@ struct CarScreen: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button(String(localized: "Share build", bundle: .module)) { shareBuild() }
-                        Button(String(localized: "Make primary car", bundle: .module)) {
-                            Task {
-                                do {
-                                    try await ctx.env.profiles.updateMyProfile(ProfileUpdate(primaryCarID: model.carID))
-                                    toast = ToastMessage(Text("Primary car set", bundle: .module))
-                                } catch { toast = ToastMessage(Text(GarageCopy.failed)) }
-                            }
-                        }
+                        Button(String(localized: "Make primary car", bundle: .module)) { Task { await model.makePrimary() } }
                         Button(String(localized: "Delete car", bundle: .module), role: .destructive) { confirmDelete = true }
                     } label: { Image.symbol(Symbol.more).frame(minWidth: Size.hitTarget, minHeight: Size.hitTarget) }
                     .accessibilityLabel(Text("More options", bundle: .module))
@@ -176,13 +232,7 @@ struct CarScreen: View {
         }
         .confirmationDialog(Text("Delete this car?", bundle: .module), isPresented: $confirmDelete) {
             Button(String(localized: "Delete car", bundle: .module), role: .destructive) {
-                Task {
-                    do {
-                        try await ctx.env.garage.deleteCar(model.carID)
-                        for e in model.entries where e.remindOn != nil { ServiceReminder.cancel(e.id) }
-                        dismiss()
-                    } catch { toast = ToastMessage(Text(GarageCopy.failed)) }
-                }
+                Task { if await model.delete() { dismiss() } }
             }
         } message: { Text("Its photos and timeline are deleted too.", bundle: .module) }
         .sheet(isPresented: $addEntry) {
@@ -197,13 +247,7 @@ struct CarScreen: View {
         }
         .confirmationDialog(Text("Enter Showdown", bundle: .module), isPresented: $askShowdown) {
             ForEach(ShowdownClass.allCases, id: \.self) { c in
-                Button(c.title) {
-                    Task {
-                        do { model.showdown = try await ctx.env.showdown.enter(model.carID, class: c) } catch WaypointsError.rateLimited {
-                            toast = ToastMessage(Text(GarageCopy.rateLimited))
-                        } catch { toast = ToastMessage(Text(GarageCopy.failed)) }
-                    }
-                }
+                Button(c.title) { Task { await model.enterShowdown(c) } }
             }
         } message: { Text("Needs at least one photo.", bundle: .module) }
         .sheet(item: $shared) { ShareSheet(items: [$0.image]).presentationDetents([.medium, .large]) }
@@ -212,12 +256,12 @@ struct CarScreen: View {
             if let item = photoItem {
                 Task {
                     let added = await model.addPhoto(item)
-                    if !added { toast = ToastMessage(Text("Couldn't add the photo. Check your connection and try again.", bundle: .module)) }
+                    if !added { model.toast = ToastMessage(Text("Couldn't add the photo. Check your connection and try again.", bundle: .module)) }
                     photoItem = nil
                 }
             }
         }
-        .toast($toast)
+        .toast($model.toast)
         .task { await model.load() }
     }
 
@@ -342,7 +386,7 @@ struct CarScreen: View {
             ForEach(due) { e in
                 Row(Text("Service due", bundle: .module),
                     subtitle: Text(verbatim: "\(e.title) · \((e.remindOn ?? .now).formatted(date: .abbreviated, time: .omitted))"),
-                    trailing: { QuietButton("Clear", bundle: .module) { clearReminder(e) } })
+                    trailing: { QuietButton("Clear", bundle: .module) { Task { await model.clearReminder(e) } } })
             }
             if !due.isEmpty { Spacer().frame(height: Space.s16) }
         }
@@ -395,13 +439,7 @@ struct CarScreen: View {
             }
             .buttonStyle(RowButtonStyle())
             .padding(.top, Space.s16)
-            SecondaryButton("Message about this car", bundle: .module) {
-                Task {
-                    if let t = try? await ctx.env.messages.openThread(with: owner.userID, listing: nil) {
-                        ctx.env.router.open(.thread(t.id))
-                    } else { toast = ToastMessage(Text(GarageCopy.failed)) }
-                }
-            }
+            SecondaryButton("Message about this car", bundle: .module) { Task { await model.messageOwner() } }
             .padding(.horizontal, Space.margin)
             .padding(.top, Space.s12)
         }
@@ -443,7 +481,7 @@ struct CarScreen: View {
                         MediaView(url: ctx.url(.cars, path), aspectRatio: 4.0 / 3.0, cornerRadius: Radius.r12, label: Text(verbatim: e.title))
                     }
                     if e.isPlanned, model.own {
-                        QuietButton("Mark done", bundle: .module) { markDone(e) }
+                        QuietButton("Mark done", bundle: .module) { Task { await model.markDone(e) } }
                     }
                 }
                 .padding(.horizontal, Space.margin)
@@ -451,36 +489,6 @@ struct CarScreen: View {
                 .overlay(alignment: .bottom) { Hairline().padding(.leading, Space.margin) }
             }
             if model.own { SecondaryButton("Add an entry", bundle: .module) { addEntry = true }.padding(Space.margin) }
-        }
-    }
-
-    /// GAR-19: marking a planned entry done stamps it today and drops it into the timeline.
-    private func markDone(_ entry: BuildEntry) {
-        var done = entry
-        done.isPlanned = false
-        done.happenedOn = .now
-        Task {
-            do {
-                try await ctx.env.garage.updateBuildEntry(done)
-                await model.load()
-            } catch {
-                toast = ToastMessage(Text(GarageCopy.failed))
-            }
-        }
-    }
-
-    /// GAR-21: clearing a due reminder drops the "Service due" mark and the pending notification.
-    private func clearReminder(_ entry: BuildEntry) {
-        var cleared = entry
-        cleared.remindOn = nil
-        Task {
-            do {
-                try await ctx.env.garage.updateBuildEntry(cleared)
-                ServiceReminder.cancel(entry.id)
-                await model.load()
-            } catch {
-                toast = ToastMessage(Text(GarageCopy.failed))
-            }
         }
     }
 
@@ -537,15 +545,7 @@ struct CarScreen: View {
                 .buttonStyle(RowButtonStyle())
                 Menu {
                     ForEach(Clearance.allCases, id: \.self) { c in
-                        Button(c.title) {
-                            var updated = car
-                            updated.clearance = c
-                            Task {
-                                if let saved = try? await ctx.env.garage.updateCar(updated) { model.car = saved } else {
-                                    toast = ToastMessage(Text(GarageCopy.failed))
-                                }
-                            }
-                        }
+                        Button(c.title) { Task { await model.setClearance(c) } }
                     }
                 } label: { Row(Text("Change clearance", bundle: .module), showsDivider: false, trailing: { Disclosure() }) }
             }

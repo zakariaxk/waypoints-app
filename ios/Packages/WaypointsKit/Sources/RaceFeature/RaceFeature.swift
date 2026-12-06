@@ -110,6 +110,24 @@ enum Opponent: Hashable {
 
 // MARK: G7 Lobby
 
+/// The lobby's past runs sheet.
+struct PastRuns: View {
+    let past: [RaceResult]
+
+    var body: some View {
+        Sheet(Text("Past runs", bundle: .module)) {
+            ScrollView {
+                ForEach(past) { r in
+                    // Trap stays in mph everywhere: it is the drag strip's unit, as on a real time slip (SET-3).
+                    Row(Text(verbatim: Format.number(Double(r.etMs) / 1000, fractionDigits: 3) + " s"),
+                        subtitle: Text(verbatim: r.createdAt.formatted(date: .abbreviated, time: .shortened)),
+                        trailing: { Text(readout: Format.number(Double(r.trapMphX10) / 10, fractionDigits: 1) + " mph", token: .readoutS) })
+                }
+            }
+        }
+    }
+}
+
 struct Lobby: View {
     let env: AppEnvironment
     let carID: CarID
@@ -223,19 +241,7 @@ struct Lobby: View {
                 pickingBench = false
             }
         }
-        .sheet(isPresented: $showPast) {
-            Sheet(Text("Past runs", bundle: .module)) {
-                ScrollView {
-                    ForEach(past) { r in
-                        // Trap stays in mph everywhere: it is the drag strip's unit, as on a real time slip (SET-3).
-                        Row(Text(verbatim: Format.number(Double(r.etMs) / 1000, fractionDigits: 3) + " s"),
-                            subtitle: Text(verbatim: r.createdAt.formatted(date: .abbreviated, time: .shortened)),
-                            trailing: { Text(readout: Format.number(Double(r.trapMphX10) / 10, fractionDigits: 1) + " mph", token: .readoutS) })
-                    }
-                }
-            }
-            .presentationDetents([.medium, .large])
-        }
+        .sheet(isPresented: $showPast) { PastRuns(past: past).presentationDetents([.medium, .large]) }
         .task { await load() }
     }
 
@@ -523,24 +529,33 @@ struct RunView: View {
         .onAppear { model.start() }
         .onDisappear { model.stop() }
         .onChange(of: model.phase) {
-            if model.phase == .done && !saved && model.me.quarter != nil {
-                saved = true
-                if model.won, let rung = model.houseRung, rung >= opened, rung + 1 < Ladder.cars.count { opened = rung + 1 }
-                let r = model.meResult
-                Task {
-                    if weekly {
-                        try? await env.progress.saveCarOfWeekRun(etMs: Int(r.quarterET * 1000),
-                            trapMphX10: Int(r.quarterMph * 10), reactionMs: r.reactionMs,
-                            modelVersion: PerformanceModelVersion.current)
-                    } else {
-                        guard let me = await env.auth.currentSession()?.userID else { return }
-                        _ = try? await env.progress.saveRaceResult(RaceResult(
-                            userID: me, carID: model.car.id, mods: model.car.mods, reactionMs: r.reactionMs, etMs: Int(r.quarterET * 1000),
-                            trapMphX10: Int(r.quarterMph * 10), sixtyFtMs: Int(r.sixtyFt * 1000), inputLog: model.log.encoded(),
-                            modelVersion: PerformanceModelVersion.current))
-                    }
-                }
-            }
+            guard model.phase == .done, !saved, model.me.quarter != nil else { return }
+            saved = true
+            opened = Self.opened(after: model, was: opened)
+            let finished = model
+            Task { await Self.save(finished, weekly: weekly, env: env) }
+        }
+    }
+
+    /// The ladder rungs open after `model`: beating the highest open rung opens the next.
+    static func opened(after model: RaceModel, was opened: Int) -> Int {
+        guard model.won, let rung = model.houseRung, rung >= opened, rung + 1 < Ladder.cars.count else { return opened }
+        return rung + 1
+    }
+
+    /// Saves a finished run: a car-of-the-week run to the weekly board, any other to `race_results`.
+    static func save(_ model: RaceModel, weekly: Bool, env: AppEnvironment) async {
+        let r = model.meResult
+        if weekly {
+            try? await env.progress.saveCarOfWeekRun(etMs: Int(r.quarterET * 1000),
+                trapMphX10: Int(r.quarterMph * 10), reactionMs: r.reactionMs,
+                modelVersion: PerformanceModelVersion.current)
+        } else {
+            guard let me = await env.auth.currentSession()?.userID else { return }
+            _ = try? await env.progress.saveRaceResult(RaceResult(
+                userID: me, carID: model.car.id, mods: model.car.mods, reactionMs: r.reactionMs, etMs: Int(r.quarterET * 1000),
+                trapMphX10: Int(r.quarterMph * 10), sixtyFtMs: Int(r.sixtyFt * 1000), inputLog: model.log.encoded(),
+                modelVersion: PerformanceModelVersion.current))
         }
     }
 

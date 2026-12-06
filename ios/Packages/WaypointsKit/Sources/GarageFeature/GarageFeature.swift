@@ -140,6 +140,49 @@ final class ProfileModel {
         list.filter { !hidden.contains(ContentRef(kind: .car, id: $0.id.description)) }
     }
 
+    var toast: ToastMessage?
+
+    /// SAFE-2: blocking makes the profile unavailable at once.
+    func block() async {
+        do {
+            try await ctx.env.safety.block(userID)
+            offline = false
+            failed = true
+        } catch { toast = ToastMessage(Text(GarageCopy.failed)) }
+    }
+
+    /// The friend button: sends a request, or accepts theirs; then rereads the friendship.
+    func befriend() async {
+        if friendship == nil {
+            askForNotifications()
+            do { try await ctx.env.friends.sendRequest(to: userID) } catch WaypointsError.rateLimited {
+                toast = ToastMessage(Text(GarageCopy.rateLimited))
+            } catch { toast = ToastMessage(Text(GarageCopy.failed)) }
+        } else if friendship?.status == .pending, friendship?.requesterID != me {
+            do { try await ctx.env.friends.acceptRequest(from: userID) } catch { toast = ToastMessage(Text(GarageCopy.failed)) }
+        }
+        if let now = try? await ctx.env.friends.friendship(with: userID) { friendship = now }
+    }
+
+    func toggleFollow() async {
+        do {
+            if following { try await ctx.env.posts.unfollow(userID) } else { try await ctx.env.posts.follow(userID) }
+            following.toggle()
+        } catch { toast = ToastMessage(Text(GarageCopy.failed)) }
+    }
+
+    func message() async {
+        if let t = try? await ctx.env.messages.openThread(with: userID, listing: nil) { ctx.env.router.open(.thread(t.id)) } else {
+            toast = ToastMessage(Text(GarageCopy.failed))
+        }
+    }
+
+    /// GAR-10: `reorderCars` persists `cars.sort`.
+    func moveCar(from i: Int, to j: Int) async {
+        cars.move(fromOffsets: IndexSet(integer: i), toOffset: j)
+        do { try await ctx.env.garage.reorderCars(cars.map(\.id)) } catch { toast = ToastMessage(Text(GarageCopy.failed)) }
+    }
+
     func watchCars() async {
         for await list in await ctx.env.garage.carChanges(of: userID) {
             cars = visible(list)
@@ -158,7 +201,6 @@ struct ProfileScreen: View {
     @State private var activityUnread = 0
     @State private var busy = false
     @State private var shared: SharedImage?
-    @State private var toast: ToastMessage?
     @Environment(\.displayScale) private var displayScale
 
     init(ctx: GarageContext, userID: UserID, isOwn: Bool = false) {
@@ -225,15 +267,7 @@ struct ProfileScreen: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         if let url = Route.profile(p.userID).shareURL { ShareLink(String(localized: "Share profile", bundle: .module), item: url) }
-                        Button(String(localized: "Block", bundle: .module), role: .destructive) {
-                            Task {
-                                do {
-                                    try await ctx.env.safety.block(p.userID)
-                                    model.offline = false
-                                    model.failed = true
-                                } catch { toast = ToastMessage(Text(GarageCopy.failed)) }
-                            }
-                        }
+                        Button(String(localized: "Block", bundle: .module), role: .destructive) { Task { await model.block() } }
                         Button(String(localized: "Report", bundle: .module)) { ctx.env.router.open(.reportContent(.user(p.userID))) }
                     } label: { Image.symbol(Symbol.more).frame(minWidth: Size.hitTarget, minHeight: Size.hitTarget) }
                     .accessibilityLabel(Text("More options", bundle: .module))
@@ -250,7 +284,7 @@ struct ProfileScreen: View {
             for await count in await ctx.env.activity.unreadCount() { activityUnread = count }
         }
         .refreshable { await model.load() }
-        .toast($toast)
+        .toast($model.toast)
     }
 
     private func header(_ p: Profile) -> some View {
@@ -296,36 +330,11 @@ struct ProfileScreen: View {
             PrimaryButton(title, bundle: .module, isLoading: busy) {
                 guard !busy else { return }
                 busy = true
-                Task {
-                    defer { busy = false }
-                    if status == nil {
-                        askForNotifications()
-                        do { try await ctx.env.friends.sendRequest(to: p.userID) } catch WaypointsError.rateLimited {
-                            toast = ToastMessage(Text(GarageCopy.rateLimited))
-                        } catch { toast = ToastMessage(Text(GarageCopy.failed)) }
-                    }
-                    else if status?.status == .pending, status?.requesterID != model.me {
-                        do { try await ctx.env.friends.acceptRequest(from: p.userID) } catch { toast = ToastMessage(Text(GarageCopy.failed)) }
-                    }
-                    if let now = try? await ctx.env.friends.friendship(with: p.userID) { model.friendship = now }
-                }
+                Task { await model.befriend(); busy = false }
             }
             .disabled(status?.status == .accepted || (status?.status == .pending && status?.requesterID == model.me))
-            SecondaryButton(model.following ? "Following" : "Follow", bundle: .module) {
-                Task {
-                    do {
-                        if model.following { try await ctx.env.posts.unfollow(p.userID) } else { try await ctx.env.posts.follow(p.userID) }
-                        model.following.toggle()
-                    } catch { toast = ToastMessage(Text(GarageCopy.failed)) }
-                }
-            }
-            IconButton(Symbol.comment, label: "Message", bundle: .module) {
-                Task {
-                    if let t = try? await ctx.env.messages.openThread(with: p.userID, listing: nil) { ctx.env.router.open(.thread(t.id)) } else {
-                        toast = ToastMessage(Text(GarageCopy.failed))
-                    }
-                }
-            }
+            SecondaryButton(model.following ? "Following" : "Follow", bundle: .module) { Task { await model.toggleFollow() } }
+            IconButton(Symbol.comment, label: "Message", bundle: .module) { Task { await model.message() } }
         }
         .padding(.horizontal, Space.margin)
         .padding(.top, Space.s16)
@@ -334,13 +343,7 @@ struct ProfileScreen: View {
     /// GAR-10: the owner drags cards into order; `reorderCars` persists `cars.sort`.
     private var reorderable: Bool { own && model.cars.count > 1 }
 
-    private func moveCar(from i: Int, to j: Int) {
-        model.cars.move(fromOffsets: IndexSet(integer: i), toOffset: j)
-        let ids = model.cars.map(\.id)
-        Task {
-            do { try await ctx.env.garage.reorderCars(ids) } catch { toast = ToastMessage(Text(GarageCopy.failed)) }
-        }
-    }
+    private func moveCar(from i: Int, to j: Int) { Task { await model.moveCar(from: i, to: j) } }
 
     @ViewBuilder private func carCard(_ i: Int, _ car: Car) -> some View {
         let card = Button { ctx.env.router.open(.car(car.id)) } label: {
@@ -507,23 +510,29 @@ struct PickerSheet: View {
         guard !saving else { return }
         saving = true
         defer { saving = false }
+        error = await Self.save(new, editing: editing, env: ctx.env)
+        if error == nil { dismiss() }
+    }
+
+    /// Updates the edited car, or adds the new one (primary if there is none); nil on success, else the line to show.
+    static func save(_ new: NewCar, editing: CarID?, env: AppEnvironment) async -> String? {
         do {
             if let editing {
-                var car = try await ctx.env.garage.car(editing)
+                var car = try await env.garage.car(editing)
                 car.catalogVariantID = new.catalogVariantID; car.year = new.year; car.make = new.make; car.model = new.model
                 car.trim = new.trim; car.colorFamily = new.colorFamily; car.colorHex = new.colorHex; car.paintName = new.paintName
-                try await ctx.env.garage.updateCar(car)
+                try await env.garage.updateCar(car)
             } else {
-                let car = try await ctx.env.garage.createCar(new)
-                if (try? await ctx.env.profiles.myProfile().primaryCarID) == nil {
-                    _ = try? await ctx.env.profiles.updateMyProfile(ProfileUpdate(primaryCarID: car.id))
+                let car = try await env.garage.createCar(new)
+                if (try? await env.profiles.myProfile().primaryCarID) == nil {
+                    _ = try? await env.profiles.updateMyProfile(ProfileUpdate(primaryCarID: car.id))
                 }
             }
-            dismiss()
+            return nil
         } catch WaypointsError.rateLimited {
-            error = GarageCopy.rateLimited
+            return GarageCopy.rateLimited
         } catch {
-            self.error = String(localized: "Couldn't save the car. Check your connection and try again.", bundle: .module)
+            return String(localized: "Couldn't save the car. Check your connection and try again.", bundle: .module)
         }
     }
 }

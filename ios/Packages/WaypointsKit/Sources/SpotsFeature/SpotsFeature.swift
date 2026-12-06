@@ -114,6 +114,8 @@ struct SpotFlow: View {
     let env: AppEnvironment
     /// A photo to review instead of opening the camera (the debug review state).
     var photo: UIImage?
+    /// A model already chosen for `photo`, skipping "What is it?".
+    var model: PickedModel?
     @Environment(\.dismiss) private var dismiss
     /// Reduce Motion: the photo doesn't fly into the result; ids differ so it crossfades.
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -234,7 +236,7 @@ struct SpotFlow: View {
             }
         }
         .onAppear {
-            if let photo { use(photo) } else { showCamera = true }
+            if let photo { use(photo); picked = model } else { showCamera = true }
         }
         .onChange(of: boxes) { blurred = image.map { PlateBlur.apply(boxes, to: $0) } }
         .onChange(of: item) {

@@ -249,29 +249,84 @@ struct SignInView: View {
 
 // MARK: O2 You
 
-struct YouView: View {
+/// O2's form: the handle check and the save, apart from the view so they can be driven directly.
+@MainActor
+@Observable
+final class YouForm {
     let env: AppEnvironment
-    let next: () -> Void
-    @State private var handle = ""
-    @State private var name = ""
-    @State private var birthYear = Calendar.current.component(.year, from: .now) - 25
-    @State private var available: Bool?
-    @State private var saving = false
-    @State private var error: String?
+    var handle = ""
+    var name = ""
+    var birthYear = Calendar.current.component(.year, from: .now) - 25
+    var available: Bool?
+    var saving = false
+    var error: String?
 
-    private var currentYear: Int { Calendar.current.component(.year, from: .now) }
-    private var oldEnough: Bool { currentYear - birthYear >= Profile.minimumAge }
-    private var valid: Bool { Profile.isValidHandle(handle) && available == true && !name.isEmpty && oldEnough }
+    init(env: AppEnvironment) { self.env = env }
+
+    var currentYear: Int { Calendar.current.component(.year, from: .now) }
+    var oldEnough: Bool { currentYear - birthYear >= Profile.minimumAge }
+    var valid: Bool { Profile.isValidHandle(handle) && available == true && !name.isEmpty && oldEnough }
+
+    /// Handles are lowercase; an edited handle has not been checked.
+    func handleChanged() {
+        handle = handle.lowercased()
+        available = nil
+    }
+
+    /// Asks the server whether `handle` is free; a stale answer (the handle changed meanwhile) is dropped.
+    func checkHandle() async {
+        let asked = handle
+        guard Profile.isValidHandle(asked) else { return }
+        do {
+            let free = try await env.profiles.isHandleAvailable(asked)
+            guard asked == handle else { return }
+            available = free
+            error = nil
+        } catch {
+            guard asked == handle else { return }
+            self.error = String(localized: "Couldn't check that handle. Check your connection and try again.", bundle: .module)
+        }
+    }
+
+    /// Saves the profile; true when it went through.
+    func save() async -> Bool {
+        saving = true
+        error = nil
+        defer { saving = false }
+        if case .blocked = await env.safety.check(handle + " " + name) {
+            error = String(localized: "That handle or name can't be used. Try another.", bundle: .module)
+            return false
+        }
+        do {
+            try await env.profiles.updateMyProfile(ProfileUpdate(handle: handle, displayName: name, birthYear: birthYear))
+            return true
+        } catch WaypointsError.conflict {
+            available = false
+        } catch {
+            self.error = String(localized: "Couldn't save. Check your connection and try again.", bundle: .module)
+        }
+        return false
+    }
+}
+
+struct YouView: View {
+    let next: () -> Void
+    @State private var form: YouForm
+
+    init(env: AppEnvironment, next: @escaping () -> Void) {
+        self.next = next
+        _form = State(initialValue: YouForm(env: env))
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.s16) {
                 Text("You", bundle: .module).typeStyle(.display).foregroundStyle(Color.chalk).padding(.top, Space.s24)
                 VStack(alignment: .leading, spacing: Space.s4) {
-                    Field("Handle", text: $handle, prompt: "lowercase, numbers, _", bundle: .module, limit: 20)
+                    Field("Handle", text: $form.handle, prompt: "lowercase, numbers, _", bundle: .module, limit: 20)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .onChange(of: handle) { handle = handle.lowercased(); available = nil }
-                    if let available {
+                        .onChange(of: form.handle) { form.handleChanged() }
+                    if let available = form.available {
                         if available {
                             Label { Text("Available", bundle: .module) } icon: { Image.symbol(Symbol.confirm) }
                                 .typeStyle(.foot).foregroundStyle(Color.go)
@@ -280,60 +335,33 @@ struct YouView: View {
                         }
                     }
                 }
-                Field("Name", text: $name, prompt: "What friends call you", bundle: .module, limit: 30)
+                Field("Name", text: $form.name, prompt: "What friends call you", bundle: .module, limit: 30)
                 VStack(alignment: .leading, spacing: Space.s8) {
                     Text("Birth year", bundle: .module).typeStyle(.foot).foregroundStyle(Color.dust)
-                    Picker("Birth year", selection: $birthYear) {
-                        ForEach((1930...currentYear).reversed(), id: \.self) { Text(verbatim: String($0)).tag($0) }
+                    Picker("Birth year", selection: $form.birthYear) {
+                        ForEach((1930...form.currentYear).reversed(), id: \.self) { Text(verbatim: String($0)).tag($0) }
                     }
                     .pickerStyle(.wheel)
                     .frame(maxHeight: Size.row * 2.5)
-                    if !oldEnough {
+                    if !form.oldEnough {
                         Text("Waypoints is for drivers 17 and up.", bundle: .module).typeStyle(.foot).foregroundStyle(Color.brake)
                     }
                 }
-                if let error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
-                PrimaryButton("Continue", bundle: .module, isLoading: saving) { save() }.disabled(!valid)
+                if let error = form.error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
+                PrimaryButton("Continue", bundle: .module, isLoading: form.saving) {
+                    Task { if await form.save() { next() } }
+                }
+                .disabled(!form.valid)
             }
             .padding(.horizontal, Space.margin)
             .padding(.bottom, Space.s16)
         }
         .background(Color.asphalt.ignoresSafeArea())
-        .haptic(.tick, trigger: birthYear)
-        .task(id: handle) {
-            guard Profile.isValidHandle(handle) else { return }
+        .haptic(.tick, trigger: form.birthYear)
+        .task(id: form.handle) {
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled else { return }
-            do {
-                let free = try await env.profiles.isHandleAvailable(handle)
-                guard !Task.isCancelled else { return }
-                available = free
-                error = nil
-            } catch {
-                guard !Task.isCancelled else { return }
-                self.error = String(localized: "Couldn't check that handle. Check your connection and try again.", bundle: .module)
-            }
-        }
-    }
-
-    private func save() {
-        saving = true
-        error = nil
-        Task {
-            if case .blocked = await env.safety.check(handle + " " + name) {
-                error = String(localized: "That handle or name can't be used. Try another.", bundle: .module)
-                saving = false
-                return
-            }
-            do {
-                try await env.profiles.updateMyProfile(ProfileUpdate(handle: handle, displayName: name, birthYear: birthYear))
-                next()
-            } catch WaypointsError.conflict {
-                available = false
-            } catch {
-                self.error = String(localized: "Couldn't save. Check your connection and try again.", bundle: .module)
-            }
-            saving = false
+            await form.checkHandle()
         }
     }
 }
@@ -351,20 +379,24 @@ struct CarStepView: View {
                 .padding(.horizontal, Space.margin).padding(.vertical, Space.s8)
             if let error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake).padding(.horizontal, Space.margin) }
             VehiclePicker(catalog: env.catalog, garage: env.garage) { picked in
-                guard case let .car(newCar) = picked else { return }
-                Task {
-                    do {
-                        let car = try await env.garage.createCar(newCar)
-                        try await env.profiles.updateMyProfile(ProfileUpdate(primaryCarID: car.id))
-                        next()
-                    } catch {
-                        self.error = String(localized: "Couldn't add the car. Check your connection and try again.", bundle: .module)
-                    }
-                }
+                Task { error = await Self.add(picked, env: env, next: next) }
             }
         }
         .background(Color.asphalt.ignoresSafeArea())
         .toolbar { ToolbarItem(placement: .topBarTrailing) { QuietButton("Skip for now", bundle: .module) { next() } } }
+    }
+
+    /// Adds the picked car to the garage as the primary car, then moves on. Returns the error line.
+    static func add(_ picked: PickedVehicle, env: AppEnvironment, next: () -> Void) async -> String? {
+        guard case let .car(newCar) = picked else { return nil }
+        do {
+            let car = try await env.garage.createCar(newCar)
+            try await env.profiles.updateMyProfile(ProfileUpdate(primaryCarID: car.id))
+            next()
+            return nil
+        } catch {
+            return String(localized: "Couldn't add the car. Check your connection and try again.", bundle: .module)
+        }
     }
 }
 

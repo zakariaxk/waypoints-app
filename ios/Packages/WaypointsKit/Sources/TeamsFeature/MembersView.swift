@@ -2,6 +2,46 @@ import Core
 import DesignSystem
 import SwiftUI
 
+/// T6's list and its actions, out of the view so they can be tested.
+@MainActor
+@Observable
+final class MembersModel {
+    let teams: TeamsModel
+    let teamID: TeamID
+    var members: [TeamMember] = []
+    var profiles: [UserID: Profile] = [:]
+    var cars: [UserID: Car] = [:]
+    var error: String?
+
+    init(teams: TeamsModel, teamID: TeamID) { self.teams = teams; self.teamID = teamID }
+
+    func load() async {
+        let env = teams.env
+        // SAFE-3: people the user reported stay hidden for them.
+        members = ((try? await env.teams.members(of: teamID)) ?? []).filter { !teams.reported.contains(.user($0.userID)) }
+        for p in (try? await env.profiles.profiles(members.map(\.userID))) ?? [] { profiles[p.userID] = p }
+        for p in profiles.values where cars[p.userID] == nil {
+            if let id = p.primaryCarID, let car = try? await env.garage.car(id) { cars[p.userID] = car }
+        }
+    }
+
+    func kick(_ user: UserID) async {
+        await act { try await self.teams.env.teams.kick(user, from: self.teamID) }
+    }
+
+    func assign(_ role: TeamRoleID, to user: UserID) async {
+        await act { try await self.teams.env.teams.assign(role, to: user, in: self.teamID) }
+    }
+
+    private func act(_ body: () async throws -> Void) async {
+        error = nil
+        do { try await body() } catch {
+            self.error = String(localized: "Couldn't do that. Check your connection and try again.", bundle: .module)
+        }
+        await load()
+    }
+}
+
 /// T6: members grouped by role in rank order. With permission, swipe for "Change role" and "Remove".
 struct MembersView: View {
     let model: TeamsModel
@@ -9,12 +49,18 @@ struct MembersView: View {
     let ownerID: UserID
     let perms: TeamPermissions
     let roles: [TeamRole]
-    @State private var members: [TeamMember] = []
-    @State private var profiles: [UserID: Profile] = [:]
-    @State private var cars: [UserID: Car] = [:]
+    @State private var list: MembersModel
     @State private var changing: MemberRef?
     @State private var removing: MemberRef?
-    @State private var error: String?
+
+    init(model: TeamsModel, teamID: TeamID, ownerID: UserID, perms: TeamPermissions, roles: [TeamRole]) {
+        self.model = model; self.teamID = teamID; self.ownerID = ownerID; self.perms = perms; self.roles = roles
+        _list = State(initialValue: MembersModel(teams: model, teamID: teamID))
+    }
+
+    private var members: [TeamMember] { list.members }
+    private var profiles: [UserID: Profile] { list.profiles }
+    private var cars: [UserID: Car] { list.cars }
 
     struct MemberRef: Identifiable {
         let member: TeamMember
@@ -23,7 +69,7 @@ struct MembersView: View {
 
     var body: some View {
         List {
-            if let error {
+            if let error = list.error {
                 Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake).padding(.horizontal, Space.margin).plainRow()
             }
             ForEach(roles) { role in
@@ -49,12 +95,12 @@ struct MembersView: View {
                             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { ref in
             Button(role: .destructive) {
-                act { try await model.env.teams.kick(ref.id, from: teamID) }
+                Task { await list.kick(ref.id) }
             } label: { Text("Remove", bundle: .module) }
         } message: { _ in
             Text("They'll need an invite to come back to a private team.", bundle: .module)
         }
-        .task { await load() }
+        .task { await list.load() }
     }
 
     private func row(_ m: TeamMember) -> some View {
@@ -94,7 +140,7 @@ struct MembersView: View {
                     ForEach(roles) { r in
                         Button {
                             changing = nil
-                            act { try await model.env.teams.assign(r.id, to: m.userID, in: teamID) }
+                            Task { await list.assign(r.id, to: m.userID) }
                         } label: {
                             Row(Text(verbatim: r.name), leading: {
                                 Circle().fill(r.colorHex.flatMap { Color(paintHex: $0) } ?? .dust).frame(width: Space.s12, height: Space.s12)
@@ -109,25 +155,6 @@ struct MembersView: View {
             }
         }
         .presentationDetents([.medium])
-    }
-
-    private func act(_ body: @escaping () async throws -> Void) {
-        error = nil
-        Task {
-            do { try await body() } catch {
-                self.error = String(localized: "Couldn't do that. Check your connection and try again.", bundle: .module)
-            }
-            await load()
-        }
-    }
-
-    private func load() async {
-        // SAFE-3: people the user reported stay hidden for them.
-        members = ((try? await model.env.teams.members(of: teamID)) ?? []).filter { !model.reported.contains(.user($0.userID)) }
-        for p in (try? await model.env.profiles.profiles(members.map(\.userID))) ?? [] { profiles[p.userID] = p }
-        for p in profiles.values where cars[p.userID] == nil {
-            if let id = p.primaryCarID, let car = try? await model.env.garage.car(id) { cars[p.userID] = car }
-        }
     }
 }
 

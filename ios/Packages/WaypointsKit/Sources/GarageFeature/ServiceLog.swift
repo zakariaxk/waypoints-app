@@ -63,18 +63,34 @@ enum GarageUnits {
 enum ServiceReminder {
     static func identifier(_ id: BuildEntryID) -> String { "service-\(id)" }
 
+    /// nil outside an app bundle (the unit test runner), where `UNUserNotificationCenter.current()` throws.
+    private static var center: UNUserNotificationCenter? {
+        Bundle.main.bundleURL.pathExtension == "app" ? .current() : nil
+    }
+
     static func cancel(_ id: BuildEntryID) {
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [identifier(id)])
+        center?.removePendingNotificationRequests(withIdentifiers: [identifier(id)])
+    }
+
+    /// The reminder for `entry` at 9:00 on its day; nil when it is not a service entry or the day has passed.
+    static func request(for entry: BuildEntry, car: Car, now: Date = .now) -> UNNotificationRequest? {
+        guard entry.isService, let day = entry.remindOn else { return nil }
+        var parts = Calendar.current.dateComponents([.year, .month, .day], from: day)
+        parts.hour = 9
+        guard let fireAt = Calendar.current.date(from: parts), fireAt > now else { return nil }
+        let content = UNMutableNotificationContent()
+        content.title = car.nickname ?? car.shortLabel
+        content.body = String(localized: "Service reminder: \(entry.title)", bundle: .module)
+        content.sound = .default
+        if let url = Route.car(car.id).shareURL(host: nil) { content.userInfo = ["url": url.absoluteString] }
+        return UNNotificationRequest(identifier: identifier(entry.id), content: content,
+                                     trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))
     }
 
     /// Replaces any reminder for `entry`; clears it when the entry has no future reminder day.
     static func sync(_ entry: BuildEntry, car: Car) async {
         cancel(entry.id)
-        guard entry.isService, let day = entry.remindOn else { return }
-        var parts = Calendar.current.dateComponents([.year, .month, .day], from: day)
-        parts.hour = 9
-        guard let fireAt = Calendar.current.date(from: parts), fireAt > .now else { return }
-        let center = UNUserNotificationCenter.current()
+        guard let request = request(for: entry, car: car), let center else { return }
         switch await center.notificationSettings().authorizationStatus {
         case .notDetermined:
             UserDefaults.standard.set(true, forKey: "notifications.asked")
@@ -85,13 +101,6 @@ enum ServiceReminder {
         default:
             break
         }
-        let content = UNMutableNotificationContent()
-        content.title = car.nickname ?? car.shortLabel
-        content.body = String(localized: "Service reminder: \(entry.title)", bundle: .module)
-        content.sound = .default
-        if let url = Route.car(car.id).shareURL(host: nil) { content.userInfo = ["url": url.absoluteString] }
-        let request = UNNotificationRequest(identifier: identifier(entry.id), content: content,
-                                            trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))
         try? await center.add(request)
     }
 }

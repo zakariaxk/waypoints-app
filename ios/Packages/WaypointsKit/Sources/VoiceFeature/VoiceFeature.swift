@@ -122,7 +122,7 @@ final class VoiceSession {
 
     /// The convoy room is left when the convoy ends (CNV-11). A member who leaves the
     /// convoy is removed from the room by the gateway, which lands in `.disconnected`.
-    private func watchConvoy(_ id: ConvoyID) {
+    func watchConvoy(_ id: ConvoyID) {
         watch?.cancel()
         let env = self.env
         watch = Task { [weak self] in
@@ -157,22 +157,26 @@ final class VoiceSession {
 
     private func refresh() {
         guard let room else { return }
-        var list: [Speaker] = []
         let local = room.localParticipant
-        list.append(Speaker(id: "me", name: String(localized: "You", bundle: .module), speaking: local.isSpeaking, muted: muted))
+        var list = [Speaker(id: "me", name: String(localized: "You", bundle: .module), speaking: local.isSpeaking, muted: muted)]
         for (sid, p) in room.remoteParticipants {
             list.append(Speaker(id: p.identity?.stringValue ?? sid.stringValue, name: p.name ?? String(localized: "Driver", bundle: .module),
                                 speaking: p.isSpeaking, muted: !p.isMicrophoneEnabled()))
         }
-        speakers = list
-        resolveAvatars(list.map(\.id).filter { $0 != "me" }, me: local.identity?.stringValue)
         let link: VoiceLink = switch room.connectionState {
         case .connected: .connected
         case .reconnecting: .reconnecting
         case .disconnected: .disconnected
         default: .connecting
         }
-        switch link.step(lostSince: lostSince, now: .now) {
+        apply(list, link: link, me: local.identity?.stringValue, now: .now)
+    }
+
+    /// One poll of the room: the speaker grid, their avatars, and the T3 reconnect clock.
+    func apply(_ list: [Speaker], link: VoiceLink, me: String?, now: Date) {
+        speakers = list
+        resolveAvatars(list.map(\.id).filter { $0 != "me" }, me: me)
+        switch link.step(lostSince: lostSince, now: now) {
         case .live:
             phase = .live
             lostSince = nil
@@ -281,22 +285,7 @@ struct VoiceSheet: View {
         .onChange(of: session.closed) { dismiss() }
     }
 
-    private var strip: some View {
-        HStack(spacing: Space.s12) {
-            let speaking = session.speakers.contains(where: \.speaking)
-            Image.symbol(Symbol.speaker).symbolVariant(speaking ? .fill : .none)
-                .foregroundStyle(speaking ? Color.xenon : Color.gravel)
-                .accessibilityLabel(Text("Speaking", bundle: .module))
-                .accessibilityHidden(!speaking)
-            Text(verbatim: session.title).typeStyle(.bodyStrong).foregroundStyle(Color.chalk).lineLimit(1)
-            Spacer(minLength: 0)
-            IconButton(session.muted ? Symbol.micOff : Symbol.micOn, label: session.muted ? "Unmute" : "Mute", bundle: .module) {
-                Task { await session.toggleMute() }
-            }
-            IconButton(Symbol.close, label: "Leave", bundle: .module) { Task { await session.leave(); dismiss() } }
-        }
-        .padding(.horizontal, Space.margin)
-    }
+    private var strip: some View { VoiceStrip(session: session) { dismiss() } }
 
     private var full: some View {
         VStack(alignment: .leading, spacing: Space.s16) {
@@ -356,6 +345,29 @@ struct VoiceSheet: View {
         .padding(.top, Space.s24)
         .padding(.bottom, Space.margin)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+/// The 44 pt collapsed sheet: who's talking, mute, leave.
+struct VoiceStrip: View {
+    let session: VoiceSession
+    let dismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: Space.s12) {
+            let speaking = session.speakers.contains(where: \.speaking)
+            Image.symbol(Symbol.speaker).symbolVariant(speaking ? .fill : .none)
+                .foregroundStyle(speaking ? Color.xenon : Color.gravel)
+                .accessibilityLabel(Text("Speaking", bundle: .module))
+                .accessibilityHidden(!speaking)
+            Text(verbatim: session.title).typeStyle(.bodyStrong).foregroundStyle(Color.chalk).lineLimit(1)
+            Spacer(minLength: 0)
+            IconButton(session.muted ? Symbol.micOff : Symbol.micOn, label: session.muted ? "Unmute" : "Mute", bundle: .module) {
+                Task { await session.toggleMute() }
+            }
+            IconButton(Symbol.close, label: "Leave", bundle: .module) { Task { await session.leave(); dismiss() } }
+        }
+        .padding(.horizontal, Space.margin)
     }
 }
 

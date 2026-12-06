@@ -126,47 +126,9 @@ struct Browse: View {
         .sheet(isPresented: $listing, onDismiss: { Task { await load(more: false) } }) { ListSomething(env: env, initialKind: kind) }
         .navigationDestination(isPresented: $yours) { Yours(env: env) }
         .sheet(isPresented: $showFilter) {
-            Sheet(Text("Filter", bundle: .module)) {
-                VStack(alignment: .leading, spacing: Space.s16) {
-                    HStack(spacing: Space.s12) {
-                        Field(kind == .wanted ? "Min budget" : "Min price", text: $minPrice, prompt: "$", bundle: .module).keyboardType(.numberPad)
-                        Field(kind == .wanted ? "Max budget" : "Max price", text: $maxPrice, prompt: "$", bundle: .module).keyboardType(.numberPad)
-                    }
-                    if kind != .car {
-                        CategoryPicker(selection: $category, noneTitle: "All parts").padding(.horizontal, -Space.margin)
-                    }
-                    Text("Condition", bundle: .module).typeStyle(.foot).foregroundStyle(Color.dust)
-                    HStack(spacing: Space.s8) {
-                        ForEach([(ListingCondition.new, LocalizedStringKey("New")), (.used, "Used"), (.forParts, "For parts")], id: \.0) { c, t in
-                            Chip(t, bundle: .module, isSelected: conditions.contains(c)) {
-                                if conditions.contains(c) { conditions.remove(c) } else { conditions.insert(c) }
-                            }
-                        }
-                    }
-                    Text("Distance", bundle: .module).typeStyle(.foot).foregroundStyle(Color.dust)
-                    HStack(spacing: Space.s8) {
-                        ForEach(Units.choices, id: \.self) { n in
-                            Chip("\(n) \(Units.name)", bundle: .module, isSelected: within == n) { within = within == n ? nil : n }
-                                .disabled(here == nil)
-                        }
-                        Chip("Any", bundle: .module, isSelected: within == nil) { within = nil }
-                    }
-                    if here == nil || within != nil {
-                        Group {
-                            if here == nil {
-                                Text("Turn on location to filter by distance.", bundle: .module)
-                            } else {
-                                Text("Distance is approximate.", bundle: .module)
-                            }
-                        }
-                        .typeStyle(.foot).foregroundStyle(Color.dust)
-                    }
-                    QuietButton("Clear", bundle: .module) { minPrice = ""; maxPrice = ""; conditions = []; category = nil; within = nil }
-                }
-                .padding(Space.margin)
-                .task { if here == nil { here = Coarse.here() } }
-            }
-            .presentationDetents([.medium])
+            BrowseFilter(kind: kind, minPrice: $minPrice, maxPrice: $maxPrice, conditions: $conditions, category: $category,
+                         within: $within, here: $here)
+                .presentationDetents([.medium])
         }
         .task {
             here = Coarse.here()
@@ -263,3 +225,56 @@ struct Browse: View {
     }
 }
 
+/// K1's filter sheet: price, part category, condition, and distance (MKT-1).
+struct BrowseFilter: View {
+    let kind: ListingKind
+    @Binding var minPrice: String
+    @Binding var maxPrice: String
+    @Binding var conditions: Set<ListingCondition>
+    @Binding var category: ListingCategory?
+    @Binding var within: Int?
+    @Binding var here: Coordinate?
+
+    var body: some View {
+        Sheet(Text("Filter", bundle: .module)) {
+            VStack(alignment: .leading, spacing: Space.s16) {
+                HStack(spacing: Space.s12) {
+                    Field(kind == .wanted ? "Min budget" : "Min price", text: $minPrice, prompt: "$", bundle: .module).keyboardType(.numberPad)
+                    Field(kind == .wanted ? "Max budget" : "Max price", text: $maxPrice, prompt: "$", bundle: .module).keyboardType(.numberPad)
+                }
+                if kind != .car {
+                    CategoryPicker(selection: $category, noneTitle: "All parts").padding(.horizontal, -Space.margin)
+                }
+                Text("Condition", bundle: .module).typeStyle(.foot).foregroundStyle(Color.dust)
+                HStack(spacing: Space.s8) {
+                    ForEach([(ListingCondition.new, LocalizedStringKey("New")), (.used, "Used"), (.forParts, "For parts")], id: \.0) { c, t in
+                        Chip(t, bundle: .module, isSelected: conditions.contains(c)) {
+                            if conditions.contains(c) { conditions.remove(c) } else { conditions.insert(c) }
+                        }
+                    }
+                }
+                Text("Distance", bundle: .module).typeStyle(.foot).foregroundStyle(Color.dust)
+                HStack(spacing: Space.s8) {
+                    ForEach(Units.choices, id: \.self) { n in
+                        Chip("\(n) \(Units.name)", bundle: .module, isSelected: within == n) { within = within == n ? nil : n }
+                            .disabled(here == nil)
+                    }
+                    Chip("Any", bundle: .module, isSelected: within == nil) { within = nil }
+                }
+                if here == nil || within != nil {
+                    Group {
+                        if here == nil {
+                            Text("Turn on location to filter by distance.", bundle: .module)
+                        } else {
+                            Text("Distance is approximate.", bundle: .module)
+                        }
+                    }
+                    .typeStyle(.foot).foregroundStyle(Color.dust)
+                }
+                QuietButton("Clear", bundle: .module) { minPrice = ""; maxPrice = ""; conditions = []; category = nil; within = nil }
+            }
+            .padding(Space.margin)
+            .task { if here == nil { here = Coarse.here() } }
+        }
+    }
+}

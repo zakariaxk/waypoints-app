@@ -4,50 +4,17 @@ import SwiftUI
 
 // MARK: S4 Blocked people
 
-struct BlockedView: View {
+@MainActor
+@Observable
+final class BlockedModel {
     let env: AppEnvironment
-    @State private var people: [Profile]?
-    @State private var failed = false
-    @State private var error: String?
+    var people: [Profile]?
+    var failed = false
+    var error: String?
 
-    var body: some View {
-        SettingsList(title: "Blocked people") {
-            if failed {
-                ErrorState(Text("Couldn't load blocked people. Check your connection and try again.", bundle: .module)) {
-                    Task { await load() }
-                }
-            } else if let people {
-                if people.isEmpty {
-                    Text("You haven't blocked anyone.", bundle: .module).typeStyle(.body).foregroundStyle(Color.dust).padding(Space.margin)
-                }
-                ForEach(people) { p in
-                    Row(Text(verbatim: p.displayName), subtitle: Text(verbatim: "@\(p.handle)"), leading: {
-                        Avatar(name: p.displayName, url: p.avatarPath.map { env.media.publicURL(bucket: .avatars, path: $0) }, size: .s40)
-                    }, trailing: {
-                        QuietButton("Unblock", bundle: .module) {
-                            Task {
-                                do {
-                                    try await env.safety.unblock(p.userID)
-                                    self.people?.removeAll { $0.userID == p.userID }
-                                    error = nil
-                                } catch {
-                                    self.error = String(localized: "Couldn't unblock. Check your connection and try again.", bundle: .module)
-                                }
-                            }
-                        }
-                    })
-                }
-                if let error {
-                    Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake).padding(Space.margin)
-                }
-            } else {
-                SkeletonRow(); SkeletonRow()
-            }
-        }
-        .task { await load() }
-    }
+    init(env: AppEnvironment) { self.env = env }
 
-    private func load() async {
+    func load() async {
         do {
             people = try await env.safety.blockedUsers()
             failed = false
@@ -55,84 +22,92 @@ struct BlockedView: View {
             failed = true
         }
     }
+
+    func unblock(_ user: UserID) async {
+        do {
+            try await env.safety.unblock(user)
+            people?.removeAll { $0.userID == user }
+            error = nil
+        } catch {
+            self.error = String(localized: "Couldn't unblock. Check your connection and try again.", bundle: .module)
+        }
+    }
+}
+
+struct BlockedView: View {
+    @State private var model: BlockedModel
+
+    init(env: AppEnvironment) { _model = State(initialValue: BlockedModel(env: env)) }
+
+    var body: some View {
+        SettingsList(title: "Blocked people") {
+            if model.failed {
+                ErrorState(Text("Couldn't load blocked people. Check your connection and try again.", bundle: .module)) {
+                    Task { await model.load() }
+                }
+            } else if let people = model.people {
+                if people.isEmpty {
+                    Text("You haven't blocked anyone.", bundle: .module).typeStyle(.body).foregroundStyle(Color.dust).padding(Space.margin)
+                }
+                ForEach(people) { p in
+                    Row(Text(verbatim: p.displayName), subtitle: Text(verbatim: "@\(p.handle)"), leading: {
+                        Avatar(name: p.displayName, url: p.avatarPath.map { model.env.media.publicURL(bucket: .avatars, path: $0) }, size: .s40)
+                    }, trailing: {
+                        QuietButton("Unblock", bundle: .module) { Task { await model.unblock(p.userID) } }
+                    })
+                }
+                if let error = model.error {
+                    Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake).padding(Space.margin)
+                }
+            } else {
+                SkeletonRow(); SkeletonRow()
+            }
+        }
+        .task { await model.load() }
+    }
 }
 
 // MARK: S5 Account
 
-struct AccountView: View {
+@MainActor
+@Observable
+final class AccountModel {
     let env: AppEnvironment
-    @State private var email: String?
-    @State private var handle = ""
-    @State private var typed = ""
-    @State private var confirming = false
-    @State private var deleting = false
-    @State private var error: String?
-    @State private var exporting = false
-    @State private var exportFile: DataExportFile?
-    @State private var exportError: String?
+    var email: String?
+    var handle = ""
+    var deleting = false
+    var error: String?
+    var exporting = false
+    var exportFile: DataExportFile?
+    var exportError: String?
 
-    var body: some View {
-        SettingsList(title: "Account") {
-            Row(Text("Email", bundle: .module), trailing: {
-                (email.map { Text(verbatim: $0) } ?? Text("Apple ID", bundle: .module)).typeStyle(.sub)
-            })
-            Button {
-                Task {
-                    do { try await env.auth.signOut() } catch {
-                        self.error = String(localized: "Couldn't sign out. Check your connection and try again.", bundle: .module)
-                    }
-                }
-            } label: { Row(Text("Sign out", bundle: .module)) }
-                .buttonStyle(RowButtonStyle())
-            Button {
-                Task { await downloadData() }
-            } label: {
-                Row(Text("Download my data", bundle: .module), trailing: {
-                    if exporting { ProgressView() } else { Image.symbol(Symbol.share) }
-                })
-            }
-            .buttonStyle(RowButtonStyle())
-            .disabled(exporting)
-            if let exportError {
-                Text(verbatim: exportError).typeStyle(.foot).foregroundStyle(Color.brake)
-                    .padding(.horizontal, Space.margin).padding(.top, Space.s8)
-            }
-            VStack(alignment: .leading, spacing: Space.s12) {
-                if confirming {
-                    Text("This deletes your profile, cars, posts, messages you sent, and listings. Type your handle to confirm.", bundle: .module)
-                        .typeStyle(.sub).foregroundStyle(Color.dust)
-                    Field("Handle", text: $typed, prompt: "\(handle)", bundle: .module).textInputAutocapitalization(.never)
-                    DestructiveButton("Delete account", confirmTitle: "Delete account",
-                                      consequence: "Everything you own in Waypoints is deleted now.", bundle: .module, isLoading: deleting) {
-                        deleting = true
-                        error = nil
-                        Task {
-                            do { try await env.auth.deleteAccount() } catch {
-                                self.error = String(localized: "Couldn't delete the account. Check your connection and try again.", bundle: .module)
-                            }
-                            deleting = false
-                        }
-                    }
-                    .disabled(typed.lowercased() != handle.lowercased() || handle.isEmpty)
-                } else {
-                    SecondaryButton("Delete account", bundle: .module) { confirming = true }
-                }
-                if let error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
-            }
-            .padding(Space.margin)
-        }
-        .task {
-            email = await env.auth.currentSession()?.email
-            handle = (try? await env.profiles.myProfile().handle) ?? ""
-        }
-        .sheet(item: $exportFile) { file in
-            DataShareSheet(url: file.url).presentationDetents([.medium, .large])
-                .onDisappear { try? FileManager.default.removeItem(at: file.url) }
+    init(env: AppEnvironment) { self.env = env }
+
+    func load() async {
+        email = await env.auth.currentSession()?.email
+        handle = (try? await env.profiles.myProfile().handle) ?? ""
+    }
+
+    /// The delete button arms only when the typed handle matches, ignoring case.
+    func confirms(_ typed: String) -> Bool { !handle.isEmpty && typed.lowercased() == handle.lowercased() }
+
+    func signOut() async {
+        do { try await env.auth.signOut() } catch {
+            self.error = String(localized: "Couldn't sign out. Check your connection and try again.", bundle: .module)
         }
     }
 
+    func deleteAccount() async {
+        deleting = true
+        error = nil
+        do { try await env.auth.deleteAccount() } catch {
+            self.error = String(localized: "Couldn't delete the account. Check your connection and try again.", bundle: .module)
+        }
+        deleting = false
+    }
+
     /// ACC-12: one JSON file of everything the person owns, handed to the share sheet.
-    private func downloadData() async {
+    func downloadData() async {
         exporting = true
         exportError = nil
         defer { exporting = false }
@@ -146,6 +121,56 @@ struct AccountView: View {
             exportFile = DataExportFile(url: url)
         } catch {
             exportError = String(localized: "Couldn't get your data. Check your connection and try again.", bundle: .module)
+        }
+    }
+}
+
+struct AccountView: View {
+    @State private var model: AccountModel
+    @State private var typed = ""
+    @State private var confirming = false
+
+    init(env: AppEnvironment) { _model = State(initialValue: AccountModel(env: env)) }
+
+    var body: some View {
+        SettingsList(title: "Account") {
+            Row(Text("Email", bundle: .module), trailing: {
+                (model.email.map { Text(verbatim: $0) } ?? Text("Apple ID", bundle: .module)).typeStyle(.sub)
+            })
+            Button { Task { await model.signOut() } } label: { Row(Text("Sign out", bundle: .module)) }
+                .buttonStyle(RowButtonStyle())
+            Button { Task { await model.downloadData() } } label: {
+                Row(Text("Download my data", bundle: .module), trailing: {
+                    if model.exporting { ProgressView() } else { Image.symbol(Symbol.share) }
+                })
+            }
+            .buttonStyle(RowButtonStyle())
+            .disabled(model.exporting)
+            if let exportError = model.exportError {
+                Text(verbatim: exportError).typeStyle(.foot).foregroundStyle(Color.brake)
+                    .padding(.horizontal, Space.margin).padding(.top, Space.s8)
+            }
+            VStack(alignment: .leading, spacing: Space.s12) {
+                if confirming {
+                    Text("This deletes your profile, cars, posts, messages you sent, and listings. Type your handle to confirm.", bundle: .module)
+                        .typeStyle(.sub).foregroundStyle(Color.dust)
+                    Field("Handle", text: $typed, prompt: "\(model.handle)", bundle: .module).textInputAutocapitalization(.never)
+                    DestructiveButton("Delete account", confirmTitle: "Delete account",
+                                      consequence: "Everything you own in Waypoints is deleted now.", bundle: .module, isLoading: model.deleting) {
+                        Task { await model.deleteAccount() }
+                    }
+                    .disabled(!model.confirms(typed))
+                } else {
+                    SecondaryButton("Delete account", bundle: .module) { confirming = true }
+                }
+                if let error = model.error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
+            }
+            .padding(Space.margin)
+        }
+        .task { await model.load() }
+        .sheet(item: $model.exportFile) { file in
+            DataShareSheet(url: file.url).presentationDetents([.medium, .large])
+                .onDisappear { try? FileManager.default.removeItem(at: file.url) }
         }
     }
 }

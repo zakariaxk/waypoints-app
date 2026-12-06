@@ -5,24 +5,111 @@ import SwiftUI
 
 /// T5 Team and the screens it opens: edit team, role editor, meets, garage.
 
+/// T5's data and actions, out of the view so they can be tested.
+@MainActor
+@Observable
+final class TeamDetailModel {
+    let teams: TeamsModel
+    let teamID: TeamID
+    var team: Team?
+    var perms: TeamPermissions = []
+    var roles: [TeamRole] = []
+    var error: String?
+    var failed = false
+    var standings: [TeamStanding]?
+    var standingsFailed = false
+
+    init(teams: TeamsModel, teamID: TeamID) { self.teams = teams; self.teamID = teamID }
+
+    func reload() async {
+        let env = teams.env
+        failed = false
+        guard let found = try? await env.teams.team(teamID) else { failed = team == nil; return }
+        team = found
+        if teams.selected != teamID {
+            teams.selected = teamID
+            await teams.loadTeam()
+        }
+        perms = (try? await env.teams.myPermissions(in: teamID)) ?? []
+        roles = (try? await env.teams.roles(of: teamID)) ?? []
+        let ranks = try? await env.teams.standings(including: teamID)
+        if let ranks { standings = ranks }
+        standingsFailed = ranks == nil
+    }
+
+    /// TEAM-11: the team's rank this week; nothing while loading.
+    var standingNote: Text? {
+        if standingsFailed { return Text("Couldn't load the standings.", bundle: .module) }
+        guard let standings else { return nil }
+        guard let s = standings.first(where: { $0.id == teamID }) else { return Text("No votes yet this week.", bundle: .module) }
+        return Text("Rank \(s.rank)", bundle: .module)
+    }
+
+    /// Deletes (owner) or leaves the team, then closes the screen with `dismiss`.
+    func deleteTeam(dismiss: () -> Void) async {
+        await act { try await self.teams.env.teams.deleteTeam(self.teamID); self.teams.selected = nil; await self.teams.load(); dismiss() }
+    }
+
+    func leave(dismiss: () -> Void) async {
+        await act { try await self.teams.env.teams.leave(self.teamID); self.teams.selected = nil; await self.teams.load(); dismiss() }
+    }
+
+    func addChannel(_ typed: String) async {
+        let name = TeamsRules.channelName(typed)
+        guard !name.isEmpty else { return }
+        await act { try await self.teams.env.teams.saveChannel(Channel(teamID: self.teamID, name: name, kind: .text, sort: self.teams.channels.count)) }
+    }
+
+    func rename(_ c: Channel, to typed: String) async {
+        var c = c
+        c.name = TeamsRules.channelName(typed)
+        guard !c.name.isEmpty else { return }
+        let renamed = c
+        await act { try await self.teams.env.teams.saveChannel(renamed) }
+    }
+
+    func move(_ c: Channel, by offset: Int) async {
+        let changed = TeamsRules.moved(c, by: offset, in: teams.channels)
+        await act { for ch in changed { try await self.teams.env.teams.saveChannel(ch) } }
+    }
+
+    func deleteChannel(_ id: ChannelID) async {
+        await act { try await self.teams.env.teams.deleteChannel(id) }
+    }
+
+    private func act(_ body: () async throws -> Void) async {
+        error = nil
+        do { try await body() } catch {
+            self.error = String(localized: "Couldn't do that. Check your connection and try again.", bundle: .module)
+        }
+        await teams.loadTeam()
+    }
+}
+
 struct TeamDetail: View {
     let model: TeamsModel
     let teamID: TeamID
-    @State private var team: Team?
-    @State private var perms: TeamPermissions = []
-    @State private var roles: [TeamRole] = []
+    @State private var detail: TeamDetailModel
     @State private var typed = ""
     @State private var newChannel = ""
     @State private var renaming: Channel?
     @State private var renameText = ""
     @State private var editingRole: TeamRole?
     @State private var editingTeam = false
-    @State private var error: String?
-    @State private var failed = false
-    @State private var standings: [TeamStanding]?
-    @State private var standingsFailed = false
     @State private var mutePrompt: MutePrompt?
     @Environment(\.dismiss) private var dismiss
+
+    init(model: TeamsModel, teamID: TeamID) {
+        self.model = model
+        self.teamID = teamID
+        _detail = State(initialValue: TeamDetailModel(teams: model, teamID: teamID))
+    }
+
+    private var team: Team? { detail.team }
+    private var perms: TeamPermissions { detail.perms }
+    private var roles: [TeamRole] { detail.roles }
+    private var standings: [TeamStanding]? { detail.standings }
+    private var standingNote: Text? { detail.standingNote }
 
     var body: some View {
         ScrollView {
@@ -82,53 +169,45 @@ struct TeamDetail: View {
                     if perms.contains(.manageChannels) { channelsSection }
                     if perms.contains(.manageRoles) { rolesSection }
                     VStack(spacing: Space.s12) {
-                        if let error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
+                        if let error = detail.error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
                         if t.ownerID == model.me {
                             Field("Type the team name to delete it", text: $typed, bundle: .module)
                             DestructiveButton("Delete team", confirmTitle: "Delete team", consequence: "Channels, roles, and messages are deleted.", bundle: .module) {
-                                act { try await model.env.teams.deleteTeam(teamID); model.selected = nil; await model.load(); dismiss() }
+                                Task { await detail.deleteTeam { dismiss() } }
                             }
                             .disabled(typed != t.name)
                         } else {
                             DestructiveButton("Leave team", confirmTitle: "Leave team", consequence: "You'll need an invite to come back to a private team.", bundle: .module) {
-                                act { try await model.env.teams.leave(teamID); model.selected = nil; await model.load(); dismiss() }
+                                Task { await detail.leave { dismiss() } }
                             }
                         }
                     }
                     .padding(Space.margin)
                 }
-            } else if failed {
-                ErrorState(Text("Couldn't load this team. Check your connection and try again.", bundle: .module)) { Task { await reload() } }
+            } else if detail.failed {
+                ErrorState(Text("Couldn't load this team. Check your connection and try again.", bundle: .module)) { Task { await detail.reload() } }
             }
         }
         .background(Color.asphalt.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
         .alert(Text("Rename channel", bundle: .module), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField(text: $renameText) { Text("Name", bundle: .module) }.textInputAutocapitalization(.never)
-            Button { if let c = renaming { rename(c) } } label: { Text("Rename", bundle: .module) }
+            Button { if let c = renaming { renaming = nil; Task { await detail.rename(c, to: renameText) } } } label: { Text("Rename", bundle: .module) }
             Button(role: .cancel) { renaming = nil } label: { Text("Cancel", bundle: .module) }
         }
-        .sheet(item: $editingRole, onDismiss: { Task { await reload() } }) { r in
+        .sheet(item: $editingRole, onDismiss: { Task { await detail.reload() } }) { r in
             RoleEditor(model: model, role: r, isTop: r.id == roles.first?.id)
         }
         .sheet(isPresented: $editingTeam) {
             if let t = team {
                 EditTeam(model: model, team: t) { saved in
-                    team = saved
+                    detail.team = saved
                     Task { await model.load() }
                 }
             }
         }
-        .task { await reload() }
+        .task { await detail.reload() }
         .muteDialog($mutePrompt, model: model)
-    }
-
-    /// TEAM-11: the team's rank this week; nothing while loading.
-    private var standingNote: Text? {
-        if standingsFailed { return Text("Couldn't load the standings.", bundle: .module) }
-        guard let standings else { return nil }
-        guard let s = standings.first(where: { $0.id == teamID }) else { return Text("No votes yet this week.", bundle: .module) }
-        return Text("Rank \(s.rank)", bundle: .module)
     }
 
     private var channelsSection: some View {
@@ -142,9 +221,9 @@ struct TeamDetail: View {
                         if muted { Text("Unmute", bundle: .module) } else { Text("Mute", bundle: .module) }
                     }
                     Button { renameText = c.name; renaming = c } label: { Text("Rename", bundle: .module) }
-                    if c.id != model.channels.first?.id { Button { move(c, by: -1) } label: { Text("Move up", bundle: .module) } }
-                    if c.id != model.channels.last?.id { Button { move(c, by: 1) } label: { Text("Move down", bundle: .module) } }
-                    Button(role: .destructive) { act { try await model.env.teams.deleteChannel(c.id) } } label: { Text("Delete", bundle: .module) }
+                    if c.id != model.channels.first?.id { Button { Task { await detail.move(c, by: -1) } } label: { Text("Move up", bundle: .module) } }
+                    if c.id != model.channels.last?.id { Button { Task { await detail.move(c, by: 1) } } label: { Text("Move down", bundle: .module) } }
+                    Button(role: .destructive) { Task { await detail.deleteChannel(c.id) } } label: { Text("Delete", bundle: .module) }
                 } label: {
                     Row(Text(verbatim: c.kind == .text ? "# \(c.name)" : c.name), trailing: {
                         HStack(spacing: Space.s8) {
@@ -159,10 +238,9 @@ struct TeamDetail: View {
                 Field("New channel", text: $newChannel, prompt: "lowercase-with-hyphens", bundle: .module, limit: 30)
                     .textInputAutocapitalization(.never)
                 SecondaryButton("Add", bundle: .module) {
-                    let name = TeamsRules.channelName(newChannel)
+                    let typed = newChannel
                     newChannel = ""
-                    guard !name.isEmpty else { return }
-                    act { try await model.env.teams.saveChannel(Channel(teamID: teamID, name: name, kind: .text, sort: model.channels.count)) }
+                    Task { await detail.addChannel(typed) }
                 }
                 .frame(width: Size.wideButton)
             }
@@ -189,46 +267,8 @@ struct TeamDetail: View {
             .buttonStyle(RowButtonStyle())
         }
     }
-
-    private func reload() async {
-        failed = false
-        guard let found = try? await model.env.teams.team(teamID) else { failed = team == nil; return }
-        team = found
-        if model.selected != teamID {
-            model.selected = teamID
-            await model.loadTeam()
-        }
-        perms = (try? await model.env.teams.myPermissions(in: teamID)) ?? []
-        roles = (try? await model.env.teams.roles(of: teamID)) ?? []
-        let ranks = try? await model.env.teams.standings(including: teamID)
-        if let ranks { standings = ranks }
-        standingsFailed = ranks == nil
-    }
-
-    private func act(_ body: @escaping () async throws -> Void) {
-        error = nil
-        Task {
-            do { try await body() } catch {
-                self.error = String(localized: "Couldn't do that. Check your connection and try again.", bundle: .module)
-            }
-            await model.loadTeam()
-        }
-    }
-
-    private func rename(_ c: Channel) {
-        var c = c
-        c.name = TeamsRules.channelName(renameText)
-        renaming = nil
-        guard !c.name.isEmpty else { return }
-        let renamed = c
-        act { try await model.env.teams.saveChannel(renamed) }
-    }
-
-    private func move(_ c: Channel, by offset: Int) {
-        let changed = TeamsRules.moved(c, by: offset, in: model.channels)
-        act { for ch in changed { try await model.env.teams.saveChannel(ch) } }
-    }
 }
+
 /// T5 "Edit team": icon, name, about, and whether anyone can find it. Needs manage team.
 struct EditTeam: View {
     let model: TeamsModel
@@ -276,20 +316,12 @@ struct EditTeam: View {
                         error = nil
                         let t = draft
                         Task {
-                            // SAFE-4: same client-side word check as posts, listings, and messages.
-                            if case .blocked = await model.env.safety.check(t.name + " " + t.about) {
-                                self.error = String(localized: "That team can't be saved.", bundle: .module)
-                                working = false
-                                return
-                            }
-                            do {
-                                let saved = try await model.env.teams.updateTeam(t)
+                            switch await model.save(team: t) {
+                            case let .success(saved):
                                 onSave(saved)
                                 dismiss()
-                            } catch WaypointsError.rateLimited {
-                                self.error = String(localized: "You're doing that a lot. Try again in a few minutes.", bundle: .module)
-                            } catch {
-                                self.error = String(localized: "Couldn't save. Check your connection and try again.", bundle: .module)
+                            case let .failure(f):
+                                error = f.message
                             }
                             working = false
                         }
@@ -366,19 +398,14 @@ struct RoleEditor: View {
                     .disabled(isTop)
                     if let error { Text(verbatim: error).typeStyle(.foot).foregroundStyle(Color.brake) }
                     PrimaryButton("Save role", bundle: .module, isLoading: working) {
-                        run {
-                            // SAFE-4: same client-side word check as posts, listings, and messages.
-                            if case .blocked = await model.env.safety.check(role.name) { throw RoleBlocked() }
-                            var r = role
-                            r.name = r.name.trimmingCharacters(in: .whitespacesAndNewlines)
-                            _ = try await model.env.teams.saveRole(r)
-                        }
+                        let r = role
+                        run { await model.save(role: r) }
                     }
                     .disabled(role.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     if !isNew && !isTop {
                         DestructiveButton("Delete role", confirmTitle: "Delete role", consequence: "Members with this role keep their place in the team without it.", bundle: .module) {
                             let id = role.id
-                            run { try await model.env.teams.deleteRole(id) }
+                            run { await model.deleteRole(id) }
                         }
                     }
                 }
@@ -388,27 +415,52 @@ struct RoleEditor: View {
         .presentationDetents([.large])
     }
 
-    private func run(_ body: @escaping () async throws -> Void) {
+    private func run(_ body: @escaping () async -> TeamSaveFailure?) {
         guard !working else { return }
         working = true
         error = nil
         Task {
-            do {
-                try await body()
-                dismiss()
-            } catch is RoleBlocked {
-                self.error = String(localized: "That role can't be saved.", bundle: .module)
-            } catch WaypointsError.rateLimited {
-                self.error = String(localized: "You're doing that a lot. Try again in a few minutes.", bundle: .module)
-            } catch {
-                self.error = String(localized: "Couldn't save. Check your connection and try again.", bundle: .module)
-            }
+            if let failure = await body() { error = failure.message } else { dismiss() }
             working = false
         }
     }
+}
 
-    /// SAFE-4 refused the name: keep the editor open with the reason.
-    private struct RoleBlocked: Error {}
+/// Why "Edit team" or the role editor didn't save: the line the sheet shows.
+struct TeamSaveFailure: Error, Equatable {
+    let message: String
+
+    static let rateLimited = TeamSaveFailure(message: String(localized: "You're doing that a lot. Try again in a few minutes.", bundle: .module))
+    static let failed = TeamSaveFailure(message: String(localized: "Couldn't save. Check your connection and try again.", bundle: .module))
+
+    static func from(_ error: any Error) -> TeamSaveFailure {
+        if case WaypointsError.rateLimited = error { return .rateLimited }
+        return .failed
+    }
+}
+
+extension TeamsModel {
+    /// T5 "Edit team" save, after the SAFE-4 word check posts, listings, and messages use.
+    func save(team t: Team) async -> Result<Team, TeamSaveFailure> {
+        if case .blocked = await env.safety.check(t.name + " " + t.about) {
+            return .failure(TeamSaveFailure(message: String(localized: "That team can't be saved.", bundle: .module)))
+        }
+        do { return .success(try await env.teams.updateTeam(t)) } catch { return .failure(.from(error)) }
+    }
+
+    /// The role editor's save: nil on success.
+    func save(role: TeamRole) async -> TeamSaveFailure? {
+        if case .blocked = await env.safety.check(role.name) {
+            return TeamSaveFailure(message: String(localized: "That role can't be saved.", bundle: .module))
+        }
+        var r = role
+        r.name = r.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        do { _ = try await env.teams.saveRole(r); return nil } catch { return .from(error) }
+    }
+
+    func deleteRole(_ id: TeamRoleID) async -> TeamSaveFailure? {
+        do { try await env.teams.deleteRole(id); return nil } catch { return .from(error) }
+    }
 }
 
 /// T5 "Meets": the team's meets that have not ended.
