@@ -1112,7 +1112,7 @@ Meets appear in the map sheet's Meets section as rows (glyph, title, time in `re
 - Tap pauses. Long-press → overflow sheet (Not interested, Report, Block).
 - Playback: autoplay muted until the user unmutes once per session; loops; the next video's first 2 s are preloaded.
 - Top right: `IconButton` `plus` → F3.
-- Empty (Following): "Nobody you follow has posted yet." + "See For you". Empty (For you, new region): "No videos near you yet. Post the first one." + "Post a video".
+- Empty (Following): "Nobody you follow has posted yet." + "See For you". Empty (For you, new region): "No posts near you yet. Post the first one." + "Post" (posts carry photos or a video since FEED-11).
 - Error: the frame shows the poster image with "Couldn't play this." + "Try again"; swiping still works.
 - Offline: poster images of cached items; "Offline" `Banner`.
 

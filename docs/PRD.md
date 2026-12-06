@@ -185,6 +185,8 @@ Everything commits to `main`. Before committing: `git pull --rebase`, then `make
 
 Audited 2026-11-13 by file inventory; re-audited 2026-11-15 (L51) by running every gate on the live local stack: `make build` green (Debug and unsigned Release arm64), `make check-db` 535/535, `make check-rt` 8/8, `-wp-smoke` 98 PASS / 0 FAIL / 58 SKIP, and every debug screen and both App Store sizes captured and read.
 
+**Wave T (2026-12-04/05), tests and rewrite.** The code had never been tested and `main` did not compile (L68-L107 never ran `make build`). Wave T made it compile, audited every module, rewrote what was wrong, and added the suite in section 7.5. Evidence at the end of the wave, on this machine with the live local stack: `make build` exit 0; `make test-go` all packages pass with `-race` (gateway `internal/` 86-100% statements with `WAYPOINTS_TEST_DB`); `make test-ios-live` 35 bundles, about 1,100 Swift Testing tests, all PASS, Swift line coverage 85.6% (was 17.5% after the first logic wave, 0 before); `make test-ui` every debug screen and state in `tools/test/screens/*.json` PASS (about 80 screens); `make check-db` 879 PASS / 0 FAIL (was 566 / 6); `make check-rt` 8/8; `-wp-smoke` 98 PASS / 0 FAIL / 58 SKIP; `make test-site` 0 FAIL. Section 8.11 lists what each package found.
+
 ### 3.1 What exists
 
 - 35 Swift modules, Swift 6 complete concurrency. Every feature module registers itself; features never import each other. The one allowed `@unchecked Sendable` is the audio render kernel.
@@ -1093,6 +1095,21 @@ A knowledge base for fixing and modding your car (KNW), and a stylized 3D shop w
 | **W13-E Test drive** | GME-3, GME-4, GME-5, GME-6 | `Sources/DriveFeature/**` (SceneKit closed loop, SCNPhysicsVehicle fed by PerformanceModel + EngineAudio) |
 
 Integration (orchestrator): `waypoints://debug/shop` and `waypoints://debug/drive` routes, car-page entry points, `make build`, PRD status lines, commit.
+
+### 8.11 Wave T as run (2026-12-04/05): tests, audit, rewrite
+
+Owner's decision: test every line, rewrite the slop, delete what does not deserve to exist, redo every screen to the plan's design, and verify it live. Packages ran as parallel agents on disjoint modules, serialised on `tools/dev/lock.sh`; every commit is prefixed `T<n>`.
+
+| Package | Scope | Found and fixed (highlights; full lists in the commits) |
+|---|---|---|
+| T0 | Harness | `main` did not compile (7 errors from L68-L107). Test targets per `Tests/<Module>Tests`; `tools/test/ios.sh` (xctest in the simulator; xcodebuild's runner stalls here); `-wp-uicheck` accessibility-tree UI tests (XCUITest's runner never started); `make test-site`, `make cover`, `make test-ios-live`. |
+| T2 | Gateway | Two privacy leaks in `hub`/`ws` (precise position kept through home zone/ghost and replayed; a failed privacy subscribe left ghost unapplied); expired reports revivable; cancelled meets republished; push failing open to blocked users; DB errors as 404/403; float-to-int32 coordinate wrap; convoy state races; `l62probe` deleted. Wire test proves no server frame can carry speed. |
+| T3 | Database | `meet_comments` unreadable/unwritable and world-readable on private meets; suspension evasion by delete-and-reinsert profile; TRUNCATE granted on 45 tables; block gaps in roads, listings, venue notes, saved listings, showdown pairing; seed car with `gears: 5` breaking friends lists (new check). `checks.sql` ends with a coverage pass (every table x policy command, RPC, storage policy has an allow and a deny). |
+| T4 | Swift logic | PreviewStore now refuses what the database refuses; voice room id case mismatch (occupants always empty); stale home zones at the gateway; convoy ended offline stayed active; SafetyKit cross-account state leaks; Backend decode bugs and swallowed errors; engine audio firing tables; catalog never refreshed after update; formatting rounding. Shared logic (unlocks, polyline, mod rules, sound recipe) in one place each. |
+| T5 | Every screen | All feature modules audited against PLAN 9-10 and fixed; files over 1,000 lines split by screen; ~470 copy sites routed through the module's String Catalog (components ignored the caller's bundle); controls that did nothing removed (PRD 2.1 rule 8); estimates carry a range everywhere; all code-drawn art (36 silhouettes, glyphs, markers, trails, seed photos), the app icon and `site/` redrawn to PLAN 9.1. |
+| T6 | Coverage and close-out | Render-and-drive tests for every screen; live suites against the local stack; non-repeatable tests fixed; bundle watchdog. |
+
+Left open, each with a queue row: T-G1 to T-G6, T-S1 (`tools/loop/queue.md`). Not testable here: Keychain success paths (no entitlement in a hostless bundle), the system share sheet, Sign in with Apple revoke, APNs/LiveKit with real keys (section 9).
 
 ---
 
