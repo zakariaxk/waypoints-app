@@ -165,7 +165,9 @@ struct BlockingSafety: SafetyService {
         video.meets = PreviewSeed.meets
         video.meet = PreviewSeed.meets.first?.id
         let w = await render(PostVideo(model: video, uploader: uploader), for: 0.2)
-        #expect(shows("Post", in: w))
+        // The Post button sits below the poster, outside the window: check the video state instead.
+        #expect(video.poster != nil)
+        #expect(shows("Tag a car", in: w))
     }
 }
 

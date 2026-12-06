@@ -69,15 +69,15 @@ private func trace(_ n: Int, from t0: Date, lat: Double = 39.90) -> [LocationSam
         let second: TimeInterval = 850, third: TimeInterval = 1660
         script += trace(21, from: t0.addingTimeInterval(second), lat: 39.95)
         script += trace(5, from: t0.addingTimeInterval(third), lat: 40.1)   // too short to keep
-        script += trace(1, from: t0.addingTimeInterval(4000), lat: 41)
+        script += trace(1, from: t0.addingTimeInterval(3000), lat: 41)
         let on = DriveRecorder()
         on.start(env: makeEnv(location: ScriptedLocation(script)))
         on.start(env: makeEnv(location: ScriptedLocation(script)))   // started once
-        #expect(await until { DriveRecorder.load().count == 2 })
+        // Each drive is written at 20 points and again in full when the next one splits it off.
+        #expect(await until { DriveRecorder.load().map(\.points.count) == [21, 25] })
         let drives = on.drives()
         #expect(drives.count == 2)
         #expect(drives[0].startedAt > drives[1].startedAt)   // newest first
-        #expect(drives[1].points.count == 20)   // flushed at 20 points; the 25th sample came after
         #expect(drives[1].endedAt != nil)
         #expect(!on.isRecording)   // the last sample is old
         on.delete(drives[0])

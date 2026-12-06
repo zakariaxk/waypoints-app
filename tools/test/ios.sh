@@ -44,7 +44,7 @@ for bundle in "$PRODUCTS"/*Tests.xctest; do
   kill "$watchdog" 2>/dev/null || true; wait "$watchdog" 2>/dev/null || true
   # Swift Testing marks a skipped test (a live suite without the stack) with ✘ too.
   if [ "$status" -ne 0 ] || grep -vE ' skipped(\.|:.*)$' "$log" | grep -qE '✘|error:|Fatal error'; then
-    failed+=("$name"); echo "FAIL $name"; grep -vE ' skipped(\.|:.*)$' "$log" | grep -E '✘|error:|Fatal error|Expectation failed' | head -40
+    failed+=("$name"); echo "FAIL $name"; grep -vE ' skipped(\.|:.*)$' "$log" | grep -E '✘|error:|Fatal error|Expectation failed|Terminating' | head -40 || true
   else
     echo "PASS $name ($(grep -oE 'Test run with [0-9]+ tests?' "$log" | grep -oE '[0-9]+' || echo 0) tests)"
   fi

@@ -395,7 +395,8 @@ private func context(_ env: AppEnvironment = PreviewEnvironment.make()) -> Garag
         registry.registerRoute(.listing) { _ in AnyView(EmptyView()) }
         let ctx = GarageContext(env: env, registry: registry)
         let w = await render(NavigationStack { CarScreen(ctx: ctx, carID: maya.id) }, for: 0.6)
-        _ = await tap("Share car", in: w, settle: 0.5)
+        // Tapping would present the share sheet, which needs a scene the test window lacks.
+        #expect(shows("Share car", in: w))
     }
 
     @Test func buildCardWithEstimatesRenders() async throws {
