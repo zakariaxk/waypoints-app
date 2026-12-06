@@ -18,7 +18,9 @@ enum DebugLinks {
         url.scheme?.lowercased() == "waypoints" && url.host()?.lowercased() == "debug"
     }
 
-    /// Built-in names, by plan section 10 screen.
+    /// Built-in names, by plan section 10 screen. Names a feature registers itself ("search",
+    /// "comments", "showdown", "rankings", "slip", the settings pages, "terms") are listed for
+    /// `list` but resolve through the registry.
     static let names: [(name: String, screen: String)] = [
         ("map", "M1 Map"), ("search", "M2 Search"), ("route", "M3 Route preview"), ("route-preview", "M3 Route preview"),
         ("nav", "M4 Navigation"), ("report", "M5 Report"), ("report-detail", "M6 Report detail"),
@@ -78,8 +80,8 @@ enum DebugLinks {
 
     private static func resolve(_ name: String, env: AppEnvironment) async -> Target? {
         switch name {
-        case "map", "search": return .tab(.map)
-        case "feed", "showdown", "rankings": return .tab(.feed)
+        case "map": return .tab(.map)
+        case "feed": return .tab(.feed)
         case "market", "market-new", "market-yours": return .tab(.market)
         case "teams": return .tab(.teams)
         case "garage": return .tab(.garage)
@@ -98,7 +100,7 @@ enum DebugLinks {
         case "meet": return await firstMeet(env).map { .route(.meet($0.id)) }
         case "meet-start", "meet-create": return .route(.createMeet(here))
 
-        case "post", "comments": return await firstPost(env).map { .route(.post($0)) }
+        case "post": return await firstPost(env).map { .route(.post($0)) }
         case "report-sheet", "report-content":
             return await firstPost(env).map { .route(.reportContent(ContentRef(kind: .post, id: $0.description))) }
 
@@ -113,7 +115,7 @@ enum DebugLinks {
         case "car", "garage-car": return await myCar(env).map { .route(.car($0)) }
         case "picker": return .route(.vehiclePicker(forCar: nil))
         case "modsim", "mod-simulator": return await myCar(env).map { .route(.modSim($0)) }
-        case "strip", "race", "run", "slip": return await myCar(env).map { .route(.race($0)) }
+        case "strip", "race", "run": return await myCar(env).map { .route(.race($0)) }
 
         case "settings": return .route(.settings)
         case "settings-privacy", "privacy": return .route(.settingsPrivacy)

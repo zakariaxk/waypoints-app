@@ -12,25 +12,29 @@ public actor LiveLocationService: LocationService {
     private let defaults: UserDefaults
 
     private var authorizationValue: LocationAuthorization = .notDetermined
-    private var sharing: Bool
+    private(set) var sharing: Bool
     private var zones: [HomeZone]
     private var navigationActive = false
     private var convoyActive = false
-    private var gate = BackgroundGate()
+    private(set) var gate = BackgroundGate()
 
     private var sampleBroadcast = Broadcast<LocationSample>(buffering: .bufferingNewest(1))
     private var authBroadcast = Broadcast<LocationAuthorization>()
     private var zoneBroadcast = Broadcast<[HomeZone]>()
 
     private var monitorTask: Task<AuthorizationMonitor, Never>?
-    private var updatesTask: Task<Void, Never>?
-    private var backgroundSession: CLBackgroundActivitySession?
-    private var parkedTask: Task<Void, Never>?
+    private(set) var updatesTask: Task<Void, Never>?
+    private(set) var backgroundSession: CLBackgroundActivitySession?
+    private(set) var parkedTask: Task<Void, Never>?
     private var sampler = AdaptiveSampler()
 
     public init(defaults: UserDefaults = .standard) {
+        self.init(defaults: defaults, zoneStore: HomeZoneStore())
+    }
+
+    init(defaults: UserDefaults, zoneStore: HomeZoneStore) {
         self.defaults = defaults
-        self.zoneStore = HomeZoneStore()
+        self.zoneStore = zoneStore
         self.sharing = defaults.object(forKey: Self.sharingKey) as? Bool ?? true
         self.zones = zoneStore.load()
     }
@@ -98,7 +102,7 @@ public actor LiveLocationService: LocationService {
         return monitor
     }
 
-    private func authorizationChanged(_ value: LocationAuthorization) {
+    func authorizationChanged(_ value: LocationAuthorization) {
         guard value != authorizationValue else { reconcile(); return }
         authorizationValue = value
         authBroadcast.send(value)
@@ -152,14 +156,7 @@ public actor LiveLocationService: LocationService {
         do {
             for try await update in CLLocationUpdate.liveUpdates(.automotiveNavigation) {
                 if Task.isCancelled { break }
-                if gate.stationary != update.stationary {
-                    gate.moved(stationary: update.stationary)
-                    applyGate()
-                }
-                guard let location = update.location,
-                      let sample = Self.sample(from: location, stationary: update.stationary),
-                      sampler.admit(sample) != nil else { continue }
-                sampleBroadcast.send(sample)
+                received(update.location, stationary: update.stationary)
             }
         } catch {
             // The stream ends on cancellation or a Core Location failure; `reconcile` restarts it
@@ -169,6 +166,17 @@ public actor LiveLocationService: LocationService {
             updatesTask = nil
             applyGate()
         }
+    }
+
+    /// One Core Location update: moves the background gate, then sends the fix if the sampler admits it.
+    func received(_ location: CLLocation?, stationary: Bool) {
+        if gate.stationary != stationary {
+            gate.moved(stationary: stationary)
+            applyGate()
+        }
+        guard let location, let sample = Self.sample(from: location, stationary: stationary),
+              sampler.admit(sample) != nil else { return }
+        sampleBroadcast.send(sample)
     }
 
     /// nil for a fix Core Location marks invalid (negative horizontal accuracy).

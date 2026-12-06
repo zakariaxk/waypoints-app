@@ -18,7 +18,7 @@ public enum PushKitBridge: FeatureModule {
     public static func register(in registry: FeatureRegistry, env: AppEnvironment) {
         self.env = env
         registry.registerRoute(.activity, presentation: .push(tab: .garage)) { _ in AnyView(ActivityScreen(env: env)) }
-        UNUserNotificationCenter.current().delegate = delegate
+        notificationCenter?.delegate = delegate
         Task {
             for await session in await env.auth.sessions() where session != nil {
                 await registerIfAllowed()
@@ -29,9 +29,14 @@ public enum PushKitBridge: FeatureModule {
         }
     }
 
+    /// nil outside an app bundle (the unit test runner), where `UNUserNotificationCenter.current()` throws.
+    nonisolated static var notificationCenter: UNUserNotificationCenter? {
+        Bundle.main.bundleURL.pathExtension == "app" ? .current() : nil
+    }
+
     @MainActor
     static func registerIfAllowed() async {
-        let status = await notificationStatus()
+        guard let status = await notificationStatus() else { return }
         let allowed = status == .authorized || status == .provisional
         if allowed { UIApplication.shared.registerForRemoteNotifications() }
     }
@@ -55,15 +60,21 @@ public enum PushKitBridge: FeatureModule {
 
         func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                     withCompletionHandler completionHandler: @escaping () -> Void) {
-            let raw = response.notification.request.content.userInfo["url"] as? String
+            let route = PushKitBridge.route(from: response.notification.request.content.userInfo)
             completionHandler()
-            guard let raw, let url = URL(string: raw), let route = Route(url: url, host: Route.linkHost) else { return }
+            guard let route else { return }
             Task { @MainActor in PushKitBridge.env?.router.open(route) }
         }
+    }
+
+    /// The route a notification's `url` payload links to, if any.
+    nonisolated static func route(from userInfo: [AnyHashable: Any]) -> Route? {
+        guard let raw = userInfo["url"] as? String, let url = URL(string: raw) else { return nil }
+        return Route(url: url, host: Route.linkHost)
     }
 }
 
 /// Read off the main actor: `UNNotificationSettings` is not Sendable, its status is.
-private nonisolated func notificationStatus() async -> UNAuthorizationStatus {
-    await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+private nonisolated func notificationStatus() async -> UNAuthorizationStatus? {
+    await PushKitBridge.notificationCenter?.notificationSettings().authorizationStatus
 }

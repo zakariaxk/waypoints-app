@@ -51,18 +51,6 @@ public enum Symbol {
     public static let warning = "exclamationmark.triangle"
     public static let time = "clock"
     public static let place = "mappin"
-
-    public static let all: [(String, String)] = [
-        ("map", map), ("feed", feed), ("market", market), ("teams", teams), ("garage", garage),
-        ("close", close), ("back", back), ("disclosure", disclosure), ("more", more), ("add", add),
-        ("search", search), ("settings", settings), ("share", share), ("edit", edit),
-        ("delete", delete), ("confirm", confirm), ("recenter", recenter), ("directions", directions),
-        ("layers", layers), ("ghost", ghost), ("send", send), ("like", like), ("comment", comment),
-        ("friend", friend), ("invite", invite), ("report", report), ("block", block),
-        ("camera", camera), ("photo", photo), ("micOn", micOn), ("micOff", micOff),
-        ("speaker", speaker), ("offline", offline), ("reconnecting", reconnecting),
-        ("warning", warning), ("time", time), ("place", place),
-    ]
 }
 
 public extension Image {

@@ -277,9 +277,9 @@ final class RenderKernel: @unchecked Sendable {
 /// The engine synthesizer: start, stop, set rpm and load, and apply a `SoundProfile`.
 @MainActor
 public final class EngineSynth {
-    private let engine = AVAudioEngine()
+    let engine = AVAudioEngine()
     private var node: AVAudioSourceNode?
-    private var kernel: RenderKernel?
+    private(set) var kernel: RenderKernel?
     private var observers: [any NSObjectProtocol] = []
     public private(set) var isRunning = false
     public private(set) var profile = SoundProfile(layout: .inline4)

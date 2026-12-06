@@ -34,8 +34,9 @@ for bundle in "$PRODUCTS"/*Tests.xctest; do
   log=".build/results/$name.log"
   status=0
   xcrun simctl spawn "$SIMULATOR" "$PLATFORM/Library/Xcode/Agents/xctest" "$bundle" >"$log" 2>&1 || status=$?
-  if [ "$status" -ne 0 ] || grep -qE '✘|error:|Fatal error' "$log"; then
-    failed+=("$name"); echo "FAIL $name"; grep -E '✘|error:|Fatal error|Expectation failed' "$log" | head -40
+  # Swift Testing marks a skipped test (a live suite without the stack) with ✘ too.
+  if [ "$status" -ne 0 ] || grep -vE ' skipped(\.|:.*)$' "$log" | grep -qE '✘|error:|Fatal error'; then
+    failed+=("$name"); echo "FAIL $name"; grep -vE ' skipped(\.|:.*)$' "$log" | grep -E '✘|error:|Fatal error|Expectation failed' | head -40
   else
     echo "PASS $name ($(grep -oE 'Test run with [0-9]+ tests?' "$log" | grep -oE '[0-9]+' || echo 0) tests)"
   fi

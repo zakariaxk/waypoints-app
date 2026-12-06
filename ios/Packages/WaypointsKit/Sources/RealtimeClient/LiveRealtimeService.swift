@@ -263,7 +263,9 @@ public actor LiveRealtimeService: RealtimeService {
         } catch let thrown as ConnectionEnd {
             end = thrown
         } catch {
-            // Closed or cancelled: retry.
+            // A send into the closed socket can fail before the receive loop reads the close:
+            // the close reason still decides (a suspended account must not retry).
+            end = ConnectionEnd(closeReason: ws.closeReason)
         }
 
         continuation.finish()
