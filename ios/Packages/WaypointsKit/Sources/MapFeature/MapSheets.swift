@@ -212,6 +212,23 @@ struct MarkerPicker: View {
         .task { progress = (try? await model.env.progress.myProgress()) ?? [] }
     }
 
+    /// Puts `name` on as your icon or trail; nil when it worked, else the line to show.
+    static func wear(_ name: String, trail: Bool, env: AppEnvironment) async -> String? {
+        do {
+            try await env.profiles.updateMyProfile(trail ? ProfileUpdate(markerTrail: name) : ProfileUpdate(markerIcon: name))
+            return nil
+        } catch {
+            return String(localized: "Couldn't change your marker. Check your connection and try again.", bundle: .module)
+        }
+    }
+
+    /// What earns a locked marker, with how far along you are when progress knows.
+    static func locked(_ name: String, progress: [AchievementProgress]) -> String? {
+        guard let key = Unlock.byName[name]?.key, let text = requirements[key] else { return nil }
+        let p = progress.first { $0.key == key }
+        return p.map { String(localized: "\(text) You're at \($0.current).", bundle: .module) } ?? text
+    }
+
     private func unlocked(_ name: String) -> Bool {
         guard let u = Unlock.byName[name] else { return true }
         return progress.first { $0.key == u.key }?.earnedAt != nil
@@ -226,18 +243,13 @@ struct MarkerPicker: View {
                 working = true
                 tick += 1
                 requirement = nil
-                let update = tab == 0 ? ProfileUpdate(markerIcon: name) : ProfileUpdate(markerTrail: name)
+                let trail = tab == 1
                 Task {
-                    defer { working = false }
-                    do {
-                        try await model.env.profiles.updateMyProfile(update)
-                    } catch {
-                        requirement = String(localized: "Couldn't change your marker. Check your connection and try again.", bundle: .module)
-                    }
+                    requirement = await Self.wear(name, trail: trail, env: model.env)
+                    working = false
                 }
-            } else if let key = Unlock.byName[name]?.key, let text = Self.requirements[key] {
-                let p = progress.first { $0.key == key }
-                requirement = p.map { String(localized: "\(text) You're at \($0.current).", bundle: .module) } ?? text
+            } else {
+                requirement = Self.locked(name, progress: progress)
             }
         } label: {
             VStack(spacing: Space.s4) {

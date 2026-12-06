@@ -164,17 +164,22 @@ struct AddToLoop: View {
         failed = loops == nil
     }
 
+    /// Appends `road` to `loop`, saves it, and refreshes the map sheet's list.
+    static func add(_ road: Road, to loop: RoadLoop, env: AppEnvironment) async throws -> RoadLoop {
+        var l = loop
+        l.roadIDs.append(road.id)
+        let saved = try await env.roads.saveLoop(l)
+        await LoopStore.shared.load(env)
+        return saved
+    }
+
     private func add(to loop: RoadLoop) {
         guard !working else { return }
         working = true
         error = nil
         Task {
             do {
-                var l = loop
-                l.roadIDs.append(road.id)
-                try await env.roads.saveLoop(l)
-                await LoopStore.shared.load(env)
-                onAdded(l.name)
+                onAdded(try await Self.add(road, to: loop, env: env).name)
                 dismiss()
             } catch {
                 self.error = message(for: error, fallback: String(localized: "Couldn't add it to the loop. Check your connection and try again.", bundle: .module))
@@ -346,23 +351,29 @@ struct LoopDetail: View {
         error = nil
         Task {
             do {
-                let path = Polyline.path(of: roads)
-                guard path.count > 1 else {
+                guard let code = try await Self.convoy(for: loop, roads: roads, env: env) else {
                     self.error = String(localized: "That loop has no route yet. Add a road first.", bundle: .module)
                     working = false
                     return
                 }
-                let end = path.last.map { ConvoyDestination(coordinate: $0, name: roads.last?.name ?? loop.name) }
-                let invite = try await env.gateway.createConvoy(name: String(loop.name.prefix(40)), destination: end,
-                                                                routePolyline: Polyline.encode(path))
-                await env.realtime.joinConvoy(invite.id)
                 done += 1
-                env.router.open(.joinConvoy(code: invite.joinCode))
+                env.router.open(.joinConvoy(code: code))
             } catch {
                 self.error = message(for: error, fallback: String(localized: "Couldn't start the convoy. Check your connection and try again.", bundle: .module))
             }
             working = false
         }
+    }
+
+    /// Starts and joins the loop's convoy; returns its join code, or nil when the roads make no route.
+    static func convoy(for loop: RoadLoop, roads: [Road], env: AppEnvironment) async throws -> String? {
+        let path = Polyline.path(of: roads)
+        guard path.count > 1 else { return nil }
+        let end = path.last.map { ConvoyDestination(coordinate: $0, name: roads.last?.name ?? loop.name) }
+        let invite = try await env.gateway.createConvoy(name: String(loop.name.prefix(40)), destination: end,
+                                                        routePolyline: Polyline.encode(path))
+        await env.realtime.joinConvoy(invite.id)
+        return invite.joinCode
     }
 
     private func block(_ owner: UserID) {
@@ -472,18 +483,23 @@ struct LoopEditor: View {
         saved = list
     }
 
+    /// Saves `loop` (nil for a new one) under `name` with `roads` in order, then refreshes the list.
+    static func save(_ loop: RoadLoop?, name: String, roads: [Road], env: AppEnvironment) async throws -> RoadLoop {
+        guard let me = await env.auth.currentSession()?.userID else { throw WaypointsError.notSignedIn }
+        var l = loop ?? RoadLoop(ownerID: me, name: name, roadIDs: [])
+        l.name = name
+        l.roadIDs = roads.map(\.id)
+        let result = try await env.roads.saveLoop(l)
+        await LoopStore.shared.load(env)
+        return result
+    }
+
     private func save() {
         guard !saving else { return }
         saving = true
         Task {
             do {
-                guard let me = await env.auth.currentSession()?.userID else { throw WaypointsError.notSignedIn }
-                var l = loop ?? RoadLoop(ownerID: me, name: name, roadIDs: [])
-                l.name = name
-                l.roadIDs = picked.map(\.id)
-                let result = try await env.roads.saveLoop(l)
-                await LoopStore.shared.load(env)
-                onSaved(result)
+                onSaved(try await Self.save(loop, name: name, roads: picked, env: env))
                 dismiss()
             } catch {
                 self.error = message(for: error, fallback: String(localized: "Couldn't save the loop. Check your connection and try again.", bundle: .module))

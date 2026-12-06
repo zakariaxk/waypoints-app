@@ -606,19 +606,24 @@ struct ConvoySheet: View {
         Task { await aim(at: loop) }
     }
 
-    /// The loop's end: its roads joined in order, reversing a road when its far end meets the
-    /// road before it — the same walking LoopDetail's joined path does, kept to the last point.
     private func aim(at loop: RoadLoop) async {
-        var end: Coordinate?
-        for id in loop.roadIDs {
-            guard let road = try? await store.env.roads.road(id),
-                  let first = road.path.first, let last = road.path.last else { continue }
-            end = end.map { $0.distance(to: last) < $0.distance(to: first) ? first : last } ?? last
-        }
+        var roads: [Road] = []
+        for id in loop.roadIDs { if let road = try? await store.env.roads.road(id) { roads.append(road) } }
         // The place field won while roads loaded: leave its cleared destination alone.
-        guard let end, place.isEmpty, pickedLoop == nil else { return }
+        guard let end = Self.end(of: roads), place.isEmpty, pickedLoop == nil else { return }
         pickedLoop = loop.id
         destination = ConvoyDestination(coordinate: end, name: loop.name)
+    }
+
+    /// The loop's end: its roads joined in order, reversing a road when its far end meets the
+    /// road before it — the same walking LoopDetail's joined path does, kept to the last point.
+    static func end(of roads: [Road]) -> Coordinate? {
+        var end: Coordinate?
+        for road in roads {
+            guard let first = road.path.first, let last = road.path.last else { continue }
+            end = end.map { $0.distance(to: last) < $0.distance(to: first) ? first : last } ?? last
+        }
+        return end
     }
 
     private func run(_ body: @escaping () async throws -> Void) {

@@ -272,34 +272,45 @@ struct SpotFlow: View {
     }
 
     private func save(_ picked: PickedModel) {
-        let make = picked.make, model = picked.model, modelID = picked.id, year = picked.year
         guard let image, !saving, !detecting else { return }
-        let blurred = PlateBlur.apply(boxes, to: image)
-        guard boxes.isEmpty || blurred !== image, let data = blurred.jpegData(compressionQuality: 0.85) else {
-            error = String(localized: "Couldn't blur the photo. Try again.", bundle: .module)
-            return
-        }
         saving = true
         error = nil
+        let boxes = boxes
         Task {
             do {
-                guard let me = await env.auth.currentSession()?.userID else { saving = false; return }
-                let city = await Self.city()
-                let media = try await env.media.upload(data, contentType: "image/jpeg", to: .spots) { _ in }
-                _ = try await env.spots.addSpot(Spot(spotterID: me, catalogModelID: modelID, year: year, make: make, model: model,
-                                                     photoPath: media.path, city: city))
-                let n = max(1, ((try? await env.spots.spots(by: me)) ?? []).filter { $0.catalogModelID == modelID }.count)
-                let ordinal = NumberFormatter.localizedString(from: NSNumber(value: n), number: .ordinal)
-                shot = blurred
-                withMotion(.win, reduceMotion: reduceMotion) { result = String(localized: "\(make) \(model) · \(ordinal) spotted", bundle: .module) }
+                let added = try await Self.add(picked, photo: image, blurring: boxes, env: env, city: await Self.city())
+                shot = added.shot
+                withMotion(.win, reduceMotion: reduceMotion) { result = added.line }
             } catch {
-                // SAFE-9: the server's abuse limits get their own line.
-                self.error = (error as? WaypointsError) == .rateLimited
-                    ? String(localized: "You're doing that a lot. Try again in a few minutes.", bundle: .module)
-                    : String(localized: "Couldn't add it. Check your connection and try again.", bundle: .module)
+                self.error = Self.failure(error)
             }
             saving = false
         }
+    }
+
+    /// Blurs, uploads, and stores the spot; returns the "MX-5 Miata · 3rd spotted" line and the blurred shot.
+    static func add(_ picked: PickedModel, photo: UIImage, blurring boxes: [BlurBox], env: AppEnvironment,
+                    city: String) async throws -> (line: String, shot: UIImage) {
+        let blurred = PlateBlur.apply(boxes, to: photo)
+        guard boxes.isEmpty || blurred !== photo, let data = blurred.jpegData(compressionQuality: 0.85) else { throw BlurFailed() }
+        guard let me = await env.auth.currentSession()?.userID else { throw WaypointsError.notSignedIn }
+        let media = try await env.media.upload(data, contentType: "image/jpeg", to: .spots) { _ in }
+        _ = try await env.spots.addSpot(Spot(spotterID: me, catalogModelID: picked.id, year: picked.year, make: picked.make,
+                                             model: picked.model, photoPath: media.path, city: city))
+        let n = max(1, ((try? await env.spots.spots(by: me)) ?? []).filter { $0.catalogModelID == picked.id }.count)
+        let ordinal = NumberFormatter.localizedString(from: NSNumber(value: n), number: .ordinal)
+        return (String(localized: "\(picked.make) \(picked.model) · \(ordinal) spotted", bundle: .module), blurred)
+    }
+
+    /// Raised when a plate or face couldn't be blurred: the photo is never uploaded unblurred.
+    struct BlurFailed: Error {}
+
+    static func failure(_ error: any Error) -> String {
+        if error is BlurFailed { return String(localized: "Couldn't blur the photo. Try again.", bundle: .module) }
+        // SAFE-9: the server's abuse limits get their own line.
+        return (error as? WaypointsError) == .rateLimited
+            ? String(localized: "You're doing that a lot. Try again in a few minutes.", bundle: .module)
+            : String(localized: "Couldn't add it. Check your connection and try again.", bundle: .module)
     }
 
     /// City only: the last known location is reverse-geocoded and only the locality is kept.

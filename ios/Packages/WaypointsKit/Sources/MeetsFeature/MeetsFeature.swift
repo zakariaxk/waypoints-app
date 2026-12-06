@@ -119,7 +119,7 @@ struct MeetsSectionView: View {
 
 /// SOC-10: "3 friends going" under a meets list row. Loads that meet's RSVPs lazily, once the
 /// row is on screen; the section is capped at six rows so the fan-out stays small.
-private struct MeetFriendsGoing: View {
+struct MeetFriendsGoing: View {
     let env: AppEnvironment
     let meetID: MeetID
     let friends: Set<UserID>
@@ -135,7 +135,8 @@ private struct MeetFriendsGoing: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .task(id: meetID) {
+        // Keyed on the friends: the section loads them after this row may already be on screen.
+        .task(id: friends) {
             guard !friends.isEmpty else { return }
             count = ((try? await env.meets.rsvps(for: meetID)) ?? [])
                 .filter { $0.status == .going && friends.contains($0.userID) }.count
@@ -361,17 +362,21 @@ struct CreateMeet: View {
                 done += 1
                 dismiss()
                 if editing == nil { env.router.open(.meet(meet.id)) }
-            } catch WaypointsError.rateLimited {
-                error = String(localized: "You've started 3 meets today. That's the limit.", bundle: .module)
-                failed += 1
             } catch {
-                self.error = editing == nil
-                    ? String(localized: "Couldn't start the meet. Check your connection and try again.", bundle: .module)
-                    : String(localized: "Couldn't save the meet. Check your connection and try again.", bundle: .module)
+                self.error = Self.failure(error, editing: editing != nil)
                 failed += 1
             }
             saving = false
         }
+    }
+
+    static func failure(_ error: any Error, editing: Bool) -> String {
+        if (error as? WaypointsError) == .rateLimited {
+            return String(localized: "You've started 3 meets today. That's the limit.", bundle: .module)
+        }
+        return editing
+            ? String(localized: "Couldn't save the meet. Check your connection and try again.", bundle: .module)
+            : String(localized: "Couldn't start the meet. Check your connection and try again.", bundle: .module)
     }
 }
 

@@ -191,7 +191,13 @@ struct AskForHelp: View {
     }
 
     private func locate() async {
-        let location = env.location
+        let found = await Self.locate(env.location, fallback: fallback)
+        point = found.0
+        inHomeZone = found.inHomeZone
+    }
+
+    /// Your first fix within 3 s, else `fallback`, and whether it sits inside one of your home zones.
+    static func locate(_ location: any LocationService, fallback: Coordinate) async -> (Coordinate, inHomeZone: Bool) {
         let fix: Coordinate? = await withTaskGroup(of: Coordinate?.self) { group in
             group.addTask {
                 for await sample in await location.samples() { return sample.coordinate }
@@ -206,11 +212,10 @@ struct AskForHelp: View {
             return first
         }
         let at = fix ?? fallback
-        point = at
         for await zones in await location.homeZones() {
-            inHomeZone = zones.contains { $0.center.distance(to: at) <= Double($0.radiusMeters) }
-            break
+            return (at, zones.contains { $0.center.distance(to: at) <= Double($0.radiusMeters) })
         }
+        return (at, false)
     }
 
     private func post() {
@@ -226,16 +231,19 @@ struct AskForHelp: View {
             do {
                 posted = try await env.gateway.postHelp(draft)
                 done += 1
-            } catch WaypointsError.conflict {
-                error = String(localized: "You already have a request out. Clear it before asking again.", bundle: .module)
-                failed += 1
-            } catch WaypointsError.rateLimited {
-                error = String(localized: "That's a lot of requests. Try again later.", bundle: .module)
-                failed += 1
             } catch {
-                self.error = String(localized: "Couldn't ask for a hand. Check your connection and try again.", bundle: .module)
+                self.error = Self.failure(error)
                 failed += 1
             }
+        }
+    }
+
+    /// The line under the button when posting fails.
+    static func failure(_ error: any Error) -> String {
+        switch error as? WaypointsError {
+        case .conflict: String(localized: "You already have a request out. Clear it before asking again.", bundle: .module)
+        case .rateLimited: String(localized: "That's a lot of requests. Try again later.", bundle: .module)
+        default: String(localized: "Couldn't ask for a hand. Check your connection and try again.", bundle: .module)
         }
     }
 }

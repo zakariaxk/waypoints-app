@@ -161,7 +161,7 @@ final class DriveModel: NSObject, SCNSceneRendererDelegate {
     private var lastTime: TimeInterval?
 
     init(car: Car, spec: VehicleSpec, mods: [Mod]) {
-        track = DriveScene.make(paintHex: car.colorHex)
+        track = DriveScene.make()
         rig = CarRig(spec: spec, paintHex: car.colorHex,
                      at: track.startPosition, heading: track.startHeading)
         super.init()

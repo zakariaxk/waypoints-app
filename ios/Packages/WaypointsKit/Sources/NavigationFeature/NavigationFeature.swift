@@ -200,7 +200,9 @@ final class NavigationModel {
         // STORE-2: route from the first location sample when one lands quickly. A nil
         // origin makes MKDirections use the device fix, which a fresh simulator may
         // never send — the sheet then shows skeletons forever, no ETAs and no Go.
-        calculate(from: await firstFix(), alternates: true)
+        // Kept as `me` so a later reroute (a stop added or removed before Go) starts there too.
+        me = await firstFix()
+        calculate(from: me, alternates: true)
         friends = ((try? await env.friends.friends()) ?? []).sorted { $0.profile.displayName < $1.profile.displayName }
     }
 
@@ -766,7 +768,7 @@ struct RoutePreview: View {
             if model.loading {
                 SkeletonRow(); SkeletonRow()
             } else if model.error {
-                ErrorState(Text("Couldn't find a route there.", bundle: .module)) { model.calculate(from: nil) }
+                ErrorState(Text("Couldn't find a route there.", bundle: .module)) { model.calculate(from: model.me) }
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 let best = model.bestIndex()

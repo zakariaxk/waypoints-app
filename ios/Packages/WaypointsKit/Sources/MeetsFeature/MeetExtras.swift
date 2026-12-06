@@ -29,7 +29,9 @@ enum MeetReminder {
         }
     }
 
+    /// Only a yes ever schedules one, so without it there is nothing to remove.
     static func cancel(_ id: MeetID) {
+        guard answer(for: id) == true else { return }
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [identifier(id)])
     }
 

@@ -130,7 +130,12 @@ final class MapModel {
 
     var entities: [Entity] = []
     var cells: [CellAggregate] = []
-    var friends: [Friend] = []
+    var friends: [Friend] = [] {
+        didSet { for f in friends { knownUIDs[f.profile.userID] = f.profile.uid } }
+    }
+    /// Wire uid by user, remembered from every friends list: a block also ends the friendship,
+    /// and the blocked driver must stay off the map until the gateway drops them.
+    @ObservationIgnored private var knownUIDs: [UserID: RealtimeUID] = [:]
     var me: LocationSample?
     var profile: Profile?
     var primaryCar: Car?
@@ -278,8 +283,9 @@ final class MapModel {
     func friend(uid: RealtimeUID) -> Friend? { friends.first { $0.profile.uid == uid } }
 
     var visibleEntities: [Entity] {
-        entities.filter { e in
-            if let f = friend(uid: e.uid), blocked.contains(f.profile.userID) || reportedUsers.contains(f.profile.userID) { return false }
+        let hidden = Set(blocked.union(reportedUsers).compactMap { knownUIDs[$0] })
+        return entities.filter { e in
+            if hidden.contains(e.uid) { return false }
             switch e.info?.relation {
             case .nearby: return isOn("nearby")
             default: return isOn("friends")

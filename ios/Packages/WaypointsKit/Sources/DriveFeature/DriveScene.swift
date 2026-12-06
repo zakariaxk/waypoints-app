@@ -43,7 +43,7 @@ enum DriveScene {
         return out
     }
 
-    static func make(paintHex: String?) -> TrackKit {
+    static func make() -> TrackKit {
         let scene = SCNScene()
         scene.background.contents = UIColor(red: 0.03, green: 0.04, blue: 0.06, alpha: 1)
         scene.fogStartDistance = 120
