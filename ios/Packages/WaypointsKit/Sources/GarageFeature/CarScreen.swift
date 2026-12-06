@@ -144,11 +144,12 @@ final class CarModel {
         }
     }
 
-    func addPhoto(_ item: PhotosPickerItem) async -> Bool {
+    /// Uploads the picked photo's bytes and adds it to the car; false when nothing landed.
+    func addPhoto(_ load: () async throws -> Data?) async -> Bool {
         uploading = true
         defer { uploading = false }
         do {
-            guard let data = try await item.loadTransferable(type: Data.self) else { return false }
+            guard let data = try await load() else { return false }
             let media = try await ctx.env.media.upload(data, contentType: "image/jpeg", to: .cars, progress: { _ in })
             try await ctx.env.garage.addPhoto(to: carID, media: media)
             photos = (try? await ctx.env.garage.photos(of: carID)) ?? photos
@@ -255,7 +256,7 @@ struct CarScreen: View {
         .onChange(of: photoItem) {
             if let item = photoItem {
                 Task {
-                    let added = await model.addPhoto(item)
+                    let added = await model.addPhoto { try await item.loadTransferable(type: Data.self) }
                     if !added { model.toast = ToastMessage(Text("Couldn't add the photo. Check your connection and try again.", bundle: .module)) }
                     photoItem = nil
                 }

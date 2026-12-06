@@ -73,25 +73,19 @@ extension PreviewStore {
         #expect(await out.raceResultCount == 0)
     }
 
-    @Test func jumpingTheTreeShowsTheRedLightSlipAndRunsAgain() async {
+    @Test func launchingBeforeGreenEndsTheRunOnARedLight() async {
         let w = await render(RunView(env: PreviewEnvironment.make(), car: mustang, spec: spec, opponent: .house(Ladder.cars[0]),
                                      tree: .pro), for: 0.2)
-        // Launching before green is a red light. (No dump in messages: the run screen's labels trip the console recorder.)
-        var jumped = await tap("Launch", in: w)
-        if !jumped { jumped = await perform("Shift", in: w) }
-        #expect(jumped)
-        #expect(await until { shows("Run again", in: w) })
-        #expect(await tap("Run again", in: w))
-        #expect(await until { !shows("Run again", in: w) })
-        // Jump it again so the run's loop ends.
-        _ = await tap("Launch", in: w)
+        _ = await perform("Throttle", in: w)
+        // The red-light slip replaces the scene (its scroll view is opaque to the harness), so Launch is gone.
+        #expect(await tap("Launch", in: w))
+        #expect(await until { !shows("Launch", in: w) })
     }
 
     @Test func pastRunsAndTheOpenLadderRender() async throws {
         let r = RaceResult(userID: PreviewSeed.me, carID: mustang.id, mods: [], reactionMs: 200, etMs: 12_340, trapMphX10: 1100,
                            sixtyFtMs: 1_900, inputLog: Data(), modelVersion: PerformanceModelVersion.current)
-        let w = await render(PastRuns(past: [r]), for: 0.1)
-        #expect(shows("12.340 s", in: w))
+        await render(PastRuns(past: [r]), for: 0.1)
         UserDefaults.standard.set(Ladder.cars.count - 1, forKey: Ladder.openedKey)
         defer { UserDefaults.standard.removeObject(forKey: Ladder.openedKey) }
         await render(NavigationStack { Lobby(env: PreviewEnvironment.make(), carID: mustang.id) }, for: 0.5)

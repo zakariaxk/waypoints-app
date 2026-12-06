@@ -110,6 +110,17 @@ final class TeamsModel {
         }
     }
 
+    /// A message request: accepting befriends them, refusing blocks them; then the lists reload.
+    func answer(_ other: UserID, accept: Bool) async {
+        error = nil
+        do {
+            if accept { try await env.friends.sendRequest(to: other) } else { try await env.safety.block(other) }
+        } catch {
+            self.error = String(localized: "Couldn't do that. Check your connection and try again.", bundle: .module)
+        }
+        await load()
+    }
+
     func loadTeam() async {
         guard let id = selected else { channels = []; upcoming = nil; channelUnread = [:]; occupants = [:]; return }
         channels = (try? await env.teams.channels(of: id)) ?? []

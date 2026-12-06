@@ -542,14 +542,12 @@ struct SpottedView: View {
     let ctx: GarageContext
     let spots: [Spot]
     let profile: Profile?
-    @State private var shared: SharedImage?
-    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(Dictionary(grouping: spots, by: \.make).sorted { $0.key < $1.key }, id: \.key) { make, list in
-                    NavigationLink { models(make, list) } label: {
+                    NavigationLink { SpottedModels(ctx: ctx, make: make, spots: list, profile: profile) } label: {
                         Row(Text(verbatim: make), subtitle: Text("\(Set(list.map(\.catalogModelID)).count) models", bundle: .module),
                             trailing: { Text(verbatim: "\(list.count)").typeStyle(.readoutS) })
                     }
@@ -560,11 +558,21 @@ struct SpottedView: View {
         .background(Color.asphalt.ignoresSafeArea())
         .navigationTitle(Text("Spotted", bundle: .module))
     }
+}
 
-    private func models(_ make: String, _ list: [Spot]) -> some View {
+/// One make's spotted models, with their photos (M12).
+struct SpottedModels: View {
+    let ctx: GarageContext
+    let make: String
+    let spots: [Spot]
+    let profile: Profile?
+    @State private var shared: SharedImage?
+    @Environment(\.displayScale) private var displayScale
+
+    var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(Dictionary(grouping: list, by: \.model).sorted { $0.key < $1.key }, id: \.key) { model, shots in
+                ForEach(Dictionary(grouping: spots, by: \.model).sorted { $0.key < $1.key }, id: \.key) { model, shots in
                     HStack(spacing: 0) {
                         SectionLabel(verbatim: model.uppercased())
                         // SPOT-7: share the model's collection as a card.

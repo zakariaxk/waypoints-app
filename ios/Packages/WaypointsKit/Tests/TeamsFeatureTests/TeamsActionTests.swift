@@ -275,3 +275,44 @@ private func unique(_ prefix: String) -> String { "\(prefix) \(UUID().uuidString
         #expect(await blocked.save(role: role) == TeamSaveFailure(message: "That role can't be saved."))
     }
 }
+
+@MainActor
+@Suite(.serialized) struct TeamsHomeStateTests {
+    @Test func withoutTeamsTheMessagesShowAndRequestsAnswer() async throws {
+        let env = PreviewEnvironment.make()
+        for t in try await env.teams.myTeams() where t.ownerID != PreviewSeed.me { try await env.teams.leave(t.id) }
+        let model = await teams(env)
+        #expect(model.teams.isEmpty)
+        await render(NavigationStack { TeamsHome(model: model) }, for: 0.5)
+        let other = try #require(model.threads.first.map { $0.other(than: PreviewSeed.me) })
+        model.error = "x"
+        await render(NavigationStack { TeamsHome(model: model) }, for: 0.2)
+        await model.answer(other, accept: true)
+        #expect(model.error == nil)
+        await model.answer(other, accept: false)
+        #expect(model.error == nil)
+        try await env.auth.signOut()
+        await model.answer(PreviewSeed.jae, accept: true)
+        #expect(model.error == "Couldn't do that. Check your connection and try again.")
+    }
+
+    @Test func voiceChannelsShowWhoIsIn() async throws {
+        let registry = FeatureRegistry()
+        registry.registerRoute(.voice) { _ in AnyView(EmptyView()) }
+        let model = TeamsModel(env: PreviewEnvironment.make(), registry: registry)
+        await model.load()
+        let voice = try #require(model.channels.first { $0.kind == .voice })
+        let w = await render(NavigationStack { TeamsHome(model: model) }, for: 0.5)
+        model.occupants = [voice.id: (0..<6).map { VoiceOccupant(userID: $0 == 0 ? PreviewSeed.jae.description : "u\($0)", name: "Driver \($0)") }]
+        await spin(0.3)
+        _ = w
+    }
+
+    @Test func theRolePickerRendersAndPicks() async {
+        let roles = PreviewSeed.roles.filter { $0.teamID == PreviewSeed.jlc }
+        let member = TeamMember(teamID: PreviewSeed.jlc, userID: PreviewSeed.me, roleID: roles.first?.id)
+        var picked: TeamRoleID?
+        await render(RolePicker(roles: roles, member: member) { picked = $0 }, for: 0.2)
+        #expect(picked == nil)
+    }
+}

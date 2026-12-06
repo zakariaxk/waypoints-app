@@ -209,8 +209,8 @@ struct TeamsHome: View {
                 }, trailing: {
                     if request, let other {
                         HStack {
-                            QuietButton("Accept", bundle: .module) { answer { try await model.env.friends.sendRequest(to: other) } }
-                            QuietButton("Block", bundle: .module) { answer { try await model.env.safety.block(other) } }
+                            QuietButton("Accept", bundle: .module) { Task { await model.answer(other, accept: true) } }
+                            QuietButton("Block", bundle: .module) { Task { await model.answer(other, accept: false) } }
                         }
                     } else if let d = t.lastMessage?.createdAt {
                         VStack(alignment: .trailing, spacing: Space.s2) {
@@ -242,15 +242,6 @@ struct TeamsHome: View {
         }
     }
 
-    private func answer(_ body: @escaping () async throws -> Void) {
-        model.error = nil
-        Task {
-            do { try await body() } catch {
-                model.error = String(localized: "Couldn't do that. Check your connection and try again.", bundle: .module)
-            }
-            await model.load()
-        }
-    }
 }
 
 struct TeamIcon: View {

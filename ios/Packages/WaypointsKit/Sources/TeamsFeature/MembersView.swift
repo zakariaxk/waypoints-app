@@ -90,7 +90,12 @@ struct MembersView: View {
         .environment(\.defaultMinListRowHeight, 0)
         .background(Color.asphalt.ignoresSafeArea())
         .navigationTitle(Text("Members", bundle: .module))
-        .sheet(item: $changing) { ref in rolePicker(ref.member) }
+        .sheet(item: $changing) { ref in
+            RolePicker(roles: roles, member: ref.member) { role in
+                changing = nil
+                Task { await list.assign(role, to: ref.member.userID) }
+            }
+        }
         .confirmationDialog(Text("Remove \(removing.flatMap { profiles[$0.id]?.displayName } ?? String(localized: "this member", bundle: .module))?", bundle: .module),
                             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { ref in
@@ -132,24 +137,28 @@ struct MembersView: View {
             }
         }
     }
+}
 
-    private func rolePicker(_ m: TeamMember) -> some View {
+/// T6 "Change role": the team's roles, the member's current one checked.
+struct RolePicker: View {
+    let roles: [TeamRole]
+    let member: TeamMember
+    let pick: (TeamRoleID) -> Void
+
+    var body: some View {
         Sheet(Text("Change role", bundle: .module)) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(roles) { r in
-                        Button {
-                            changing = nil
-                            Task { await list.assign(r.id, to: m.userID) }
-                        } label: {
+                        Button { pick(r.id) } label: {
                             Row(Text(verbatim: r.name), leading: {
                                 Circle().fill(r.colorHex.flatMap { Color(paintHex: $0) } ?? .dust).frame(width: Space.s12, height: Space.s12)
                             }, trailing: {
-                                if m.roleID == r.id { Image.symbol(Symbol.confirm).foregroundStyle(Color.sodium).accessibilityHidden(true) }
+                                if member.roleID == r.id { Image.symbol(Symbol.confirm).foregroundStyle(Color.sodium).accessibilityHidden(true) }
                             })
                         }
                         .buttonStyle(RowButtonStyle())
-                        .accessibilityAddTraits(m.roleID == r.id ? .isSelected : [])
+                        .accessibilityAddTraits(member.roleID == r.id ? .isSelected : [])
                     }
                 }
             }

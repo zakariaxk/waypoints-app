@@ -370,3 +370,48 @@ private func context(_ env: AppEnvironment = PreviewEnvironment.make()) -> Garag
         #expect(primary == gr.id || primary != nil)
     }
 }
+
+@MainActor
+@Suite(.serialized) struct GarageMoreTests {
+    let maya = PreviewSeed.cars[0]
+
+    @Test func addingAPhotoUploadsOrFails() async throws {
+        let env = PreviewEnvironment.make()
+        let model = CarModel(ctx: context(env), carID: maya.id)
+        await model.load()
+        let before = model.photos.count
+        #expect(await model.addPhoto { Data([0xFF, 0xD8]) })
+        #expect(model.photos.count == before + 1 && !model.uploading)
+        #expect(!(await model.addPhoto { nil }))
+        try await env.auth.signOut()
+        #expect(!(await model.addPhoto { Data([1]) }))
+    }
+
+    @Test func aListedCarShowsItsPriceAndSharesFromTheToolbar() async throws {
+        let env = PreviewEnvironment.make()
+        _ = try await env.market.createListing(ListingDraft(kind: .car, title: "Selling the Mustang", priceCents: 2_500_000,
+                                                            condition: .used, description: "Clean", carID: maya.id, region: "NJ"))
+        let registry = FeatureRegistry()
+        registry.registerRoute(.listing) { _ in AnyView(EmptyView()) }
+        let ctx = GarageContext(env: env, registry: registry)
+        let w = await render(NavigationStack { CarScreen(ctx: ctx, carID: maya.id) }, for: 0.6)
+        _ = await tap("Share car", in: w, settle: 0.5)
+    }
+
+    @Test func buildCardWithEstimatesRenders() async throws {
+        let env = PreviewEnvironment.make()
+        let model = CarModel(ctx: context(env), carID: maya.id)
+        await model.load()
+        let estimate = try #require(model.estimate)
+        #expect(await BuildShare.render(car: maya, photoURL: nil, estimate: estimate, handle: "maya", silhouette: "pony", scale: 1) != nil)
+    }
+
+    @Test func spottedModelsRender() async throws {
+        let env = PreviewEnvironment.make()
+        let spotter = try #require(PreviewSeed.spots.first?.spotterID)
+        let model = ProfileModel(ctx: context(env), userID: spotter)
+        await model.load()
+        let make = try #require(model.spots.first?.make)
+        await render(NavigationStack { SpottedModels(ctx: context(env), make: make, spots: model.spots.filter { $0.make == make }, profile: model.profile) }, for: 0.3)
+    }
+}
