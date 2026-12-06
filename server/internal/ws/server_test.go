@@ -432,6 +432,18 @@ func TestReconnectGetsCurrentState(t *testing.T) {
 	}
 }
 
+// MAP-5: the client drops every marker the first Batch after (re)connect omits, so a
+// connection with nothing to show still gets one, empty, as its first frame after Welcome.
+func TestFirstBatchSentWhenNothingVisible(t *testing.T) {
+	g := start(t)
+	c := g.connect("cal")
+	c.viewport(lat0, lng0)
+	f := c.next("first frame", func(*wire.ServerFrame) bool { return true })
+	if b := f.GetBatch(); b == nil || len(b.Updates)+len(b.Gone)+len(b.Aggregates) != 0 {
+		t.Fatalf("first frame %v, want an empty batch", f)
+	}
+}
+
 func TestTwoSocketsClosingTogetherGoOffline(t *testing.T) {
 	g := start(t)
 	g.friends("ann", "bob")

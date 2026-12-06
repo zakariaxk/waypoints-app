@@ -90,6 +90,8 @@ const (
 	opLeaveAgg
 	opOffline
 	opForget
+	opWho      // report the held local forms of a topic on who
+	opSnapshot // a cross-node snapshot for a topic subscribed with fetch
 )
 
 type cmd struct {
@@ -101,6 +103,9 @@ type cmd struct {
 	approx  *Update
 	uid     uint64
 	policy  privacy.Policy
+	fetch   bool           // opSub: a cross-node snapshot follows (opSnapshot)
+	snap    []*Update      // opSnapshot for a cell
+	who     chan []*Update // opWho
 }
 
 // QueueSize is each shard's command channel capacity.
@@ -181,10 +186,13 @@ func AggTopic(h3r5 uint64) Topic  { return Topic{KindAgg, h3r5} }
 
 // Subscribe attaches sink to t. For user topics rel is FRIEND or TEAMMATE;
 // cell and aggregate topics ignore it. The shard replies with a snapshot.
+// The first local subscriber to a topic also asks the other nodes for its current state
+// (section 7.5): the bus subscription is made first, so nothing published meanwhile is missed.
 func (h *Hub) Subscribe(t Topic, s Sink, rel wire.Relation) {
-	h.send(cmd{op: opSub, topic: t, sink: s, rel: rel})
-	if h.br != nil {
-		h.br.ref(t, 1)
+	fetch := h.br != nil && h.br.ref(t, 1)
+	h.send(cmd{op: opSub, topic: t, sink: s, rel: rel, fetch: fetch})
+	if fetch {
+		go h.br.fetch(t)
 	}
 }
 
@@ -219,6 +227,7 @@ func (h *Hub) PublishUser(uid uint64, precise, approx *Update) {
 func (h *Hub) PublishCell(h3r7 uint64, u *Update) {
 	h.trySend(cmd{op: opPublishCell, topic: CellTopic(h3r7), precise: u})
 	if h.br != nil {
+		h.br.joinCell(h3r7, u.UID)
 		h.br.publish(CellTopic(h3r7), remoteMsg{Op: "cell", UID: u.UID, Precise: encodeUpdate(u)})
 	}
 }
@@ -227,6 +236,7 @@ func (h *Hub) PublishCell(h3r7 uint64, u *Update) {
 func (h *Hub) LeaveCell(h3r7, uid uint64) {
 	h.send(cmd{op: opLeaveCell, topic: CellTopic(h3r7), uid: uid})
 	if h.br != nil {
+		h.br.leaveCell(h3r7, uid)
 		h.br.publish(CellTopic(h3r7), remoteMsg{Op: "leave", UID: uid})
 	}
 }
@@ -244,6 +254,7 @@ func (h *Hub) Offline(uid uint64) {
 		h.br.publish(UserTopic(uid), remoteMsg{Op: "offline", UID: uid})
 		h.br.mu.Lock()
 		delete(h.br.local, uid)
+		h.br.answer(UserTopic(uid), false)
 		h.br.mu.Unlock()
 	}
 }

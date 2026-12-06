@@ -14,11 +14,21 @@ type userTopic struct {
 	policy  privacy.Policy
 	precise *Update
 	approx  *Update
+	fetch   map[uint64]struct{} // non-nil while a cross-node snapshot is awaited; see mark
 }
 
 type cellTopic struct {
-	subs map[Sink]struct{}
-	last map[uint64]*Update
+	subs  map[Sink]struct{}
+	last  map[uint64]*Update
+	fetch map[uint64]struct{}
+}
+
+// mark records that a publisher changed while a snapshot was in flight: the snapshot is
+// older than that change, so it must not overwrite it (or bring back one that left).
+func mark(fetch map[uint64]struct{}, uid uint64) {
+	if fetch != nil {
+		fetch[uid] = struct{}{}
+	}
 }
 
 type aggTopic struct {
@@ -140,12 +150,18 @@ func (s *shard) handle(c cmd) {
 		case KindUser:
 			t := s.user(tp.Key, true)
 			t.subs[c.sink] = c.rel
+			if c.fetch {
+				t.fetch = map[uint64]struct{}{}
+			}
 			if u := formFor(t.policy, c.rel, t.precise, t.approx); u != nil {
 				s.deliver(c.sink, tp, c.rel, u)
 			}
 		case KindCell:
 			t := s.cell(tp.Key, true)
 			t.subs[c.sink] = struct{}{}
+			if c.fetch {
+				t.fetch = map[uint64]struct{}{}
+			}
 			viewer := c.sink.ViewerUID()
 			for uid, u := range t.last {
 				if uid != viewer && !c.sink.Blocks(uid) {
@@ -185,6 +201,7 @@ func (s *shard) handle(c cmd) {
 
 	case opPolicy:
 		t := s.user(tp.Key, true)
+		mark(t.fetch, tp.Key)
 		old, oldPrecise := t.policy, t.precise
 		t.policy = c.policy
 		// A precise fix kept while nobody may see it (ghost, home zone) must never surface
@@ -208,6 +225,7 @@ func (s *shard) handle(c cmd) {
 
 	case opPublishUser:
 		t := s.user(tp.Key, true)
+		mark(t.fetch, tp.Key)
 		if c.precise != nil && sharesPrecise(t.policy) {
 			t.precise = c.precise
 		}
@@ -230,6 +248,7 @@ func (s *shard) handle(c cmd) {
 
 	case opOffline:
 		if t := s.user(tp.Key, false); t != nil {
+			mark(t.fetch, tp.Key)
 			t.precise, t.approx = nil, nil
 			t.policy = privacy.HiddenPolicy
 			for sink := range t.subs {
@@ -241,6 +260,7 @@ func (s *shard) handle(c cmd) {
 	case opPublishCell:
 		u := c.precise
 		t := s.cell(tp.Key, true)
+		mark(t.fetch, u.UID)
 		t.last[u.UID] = u
 		s.m.publishes.Inc()
 		for sink := range t.subs {
@@ -251,6 +271,7 @@ func (s *shard) handle(c cmd) {
 
 	case opLeaveCell:
 		if t := s.cell(tp.Key, false); t != nil {
+			mark(t.fetch, c.uid)
 			if _, ok := t.last[c.uid]; ok {
 				delete(t.last, c.uid)
 				for sink := range t.subs {
@@ -262,6 +283,7 @@ func (s *shard) handle(c cmd) {
 
 	case opForget:
 		if t := s.cell(tp.Key, false); t != nil {
+			t.fetch = nil // the bus subscription is gone: nothing would keep a snapshot current
 			for uid, u := range t.last {
 				if u.Remote {
 					delete(t.last, uid)
@@ -271,6 +293,58 @@ func (s *shard) handle(c cmd) {
 				}
 			}
 			s.gc(tp)
+		}
+
+	case opWho:
+		var held []*Update
+		switch tp.Kind {
+		case KindUser:
+			held = make([]*Update, 2)
+			if t := s.users[tp.Key]; t != nil {
+				for i, u := range []*Update{t.precise, t.approx} {
+					if u != nil && !u.Remote {
+						held[i] = u
+					}
+				}
+			}
+		case KindCell:
+			if t := s.cells[tp.Key]; t != nil {
+				for _, u := range t.last {
+					if !u.Remote {
+						held = append(held, u)
+					}
+				}
+			}
+		}
+		c.who <- held
+
+	case opSnapshot:
+		// Applied through the live ops, so policy, tier, and blocks are decided exactly as for
+		// a live update. Skipped where a live change arrived first, or the subscription ended.
+		switch tp.Kind {
+		case KindUser:
+			t := s.users[tp.Key]
+			if t == nil || t.fetch == nil {
+				break
+			}
+			_, stale := t.fetch[tp.Key]
+			t.fetch = nil
+			if !stale && (c.precise != nil || c.approx != nil) {
+				s.handle(cmd{op: opPolicy, topic: tp, policy: c.policy})
+				s.handle(cmd{op: opPublishUser, topic: tp, precise: c.precise, approx: c.approx})
+			}
+		case KindCell:
+			t := s.cells[tp.Key]
+			if t == nil || t.fetch == nil {
+				break
+			}
+			seen := t.fetch
+			t.fetch = nil
+			for _, u := range c.snap {
+				if _, ok := seen[u.UID]; !ok {
+					s.handle(cmd{op: opPublishCell, topic: tp, precise: u})
+				}
+			}
 		}
 
 	case opJoinAgg:

@@ -598,3 +598,94 @@ func TestSubjects(t *testing.T) {
 		t.Error("encodeUpdate(nil)")
 	}
 }
+
+// run starts h's shards until the test ends.
+func run(t *testing.T, h *Hub) {
+	ctx, cancel := context.WithCancel(context.Background())
+	var wg sync.WaitGroup
+	for _, s := range h.shards {
+		wg.Add(1)
+		go func() { defer wg.Done(); s.run(ctx) }()
+	}
+	t.Cleanup(func() { cancel(); wg.Wait() })
+}
+
+// await polls r until its log holds want (order ignored), or fails.
+func await(t *testing.T, r *rec, want ...string) {
+	t.Helper()
+	slices.Sort(want)
+	var got []string
+	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		r.mu.Lock()
+		got = slices.Clone(r.log)
+		r.mu.Unlock()
+		slices.Sort(got)
+		if slices.Equal(got, want) {
+			r.take()
+			return
+		}
+	}
+	t.Fatalf("viewer %d got\n  %s\nwant\n  %s", r.uid, strings.Join(got, "\n  "), strings.Join(want, "\n  "))
+}
+
+// A viewer on another node sees publishers at once (section 7.5), not at their next update,
+// and only in the form the publisher's policy gives it: the precise fix of a publisher whose
+// friends get approximate never crosses, a blocked publisher never shows.
+func TestBridgeSnapshotAcrossNodes(t *testing.T) {
+	a, b := pair(t)
+	run(t, a)
+	run(t, b)
+	a.SetPolicy(1, precise)
+	a.PublishUser(1, pos(1, 10, P), pos(1, 11, A))
+	a.SetPolicy(2, approx)
+	a.PublishUser(2, pos(2, 20, P), pos(2, 21, A))
+	a.PublishCell(7, pos(2, 21, A))
+	a.SetPolicy(3, approx)
+	a.PublishCell(7, pos(3, 31, A))
+	a.SetPolicy(4, hidden)
+	a.PublishUser(4, pos(4, 40, P), pos(4, 41, A))
+	time.Sleep(20 * time.Millisecond) // A's shards have taken the publishes
+
+	friend, viewer := newRec(9), newRec(8, 3)
+	for _, uid := range []uint64{1, 2, 4} {
+		b.Subscribe(UserTopic(uid), friend, wire.Relation_FRIEND)
+	}
+	b.Subscribe(CellTopic(7), viewer, wire.Relation_NEARBY)
+	await(t, friend, "d 1/1 1 FRIEND PRECISE 10", "d 1/2 2 FRIEND APPROX 21")
+	await(t, viewer, "d 2/7 2 NEARBY APPROX 21")
+
+	// A second local subscriber is served by B's own copy, which live traffic keeps current.
+	late := newRec(7)
+	b.Subscribe(CellTopic(7), late, wire.Relation_NEARBY)
+	await(t, late, "d 2/7 2 NEARBY APPROX 21", "d 2/7 3 NEARBY APPROX 31")
+	a.LeaveCell(7, 2)
+	await(t, viewer, "g 2/7 2")
+	await(t, late, "g 2/7 2")
+}
+
+// A snapshot is older than any live change that reached the shard after the subscribe.
+func TestSnapshotYieldsToLiveChanges(t *testing.T) {
+	h := New(1, metrics.NewRegistry())
+	v := newRec(9)
+	h.send(cmd{op: opSub, topic: CellTopic(7), sink: v, fetch: true})
+	h.LeaveCell(7, 2) // left after the snapshot was taken
+	h.PublishCell(7, pos(3, 32, A))
+	h.send(cmd{op: opSnapshot, topic: CellTopic(7), snap: []*Update{pos(2, 21, A), pos(3, 31, A), pos(4, 41, A)}})
+	h.drain()
+	expect(t, v, "d 2/7 3 NEARBY APPROX 32", "d 2/7 4 NEARBY APPROX 41")
+
+	f := newRec(8)
+	h.send(cmd{op: opSub, topic: UserTopic(1), sink: f, rel: wire.Relation_FRIEND, fetch: true})
+	h.Offline(1)
+	h.send(cmd{op: opSnapshot, topic: UserTopic(1), policy: precise, precise: pos(1, 10, P)})
+	h.drain()
+	expect(t, f, "g 1/1 1") // the offline's own gone; the older snapshot shows nothing
+
+	// After the subscription's bus interest ends, a late snapshot is dropped.
+	h.send(cmd{op: opSub, topic: CellTopic(8), sink: v, fetch: true})
+	h.PublishCell(8, pos(5, 50, A))
+	h.send(cmd{op: opForget, topic: CellTopic(8)})
+	h.send(cmd{op: opSnapshot, topic: CellTopic(8), snap: []*Update{pos(6, 60, A)}})
+	h.drain()
+	expect(t, v, "d 2/8 5 NEARBY APPROX 50")
+}

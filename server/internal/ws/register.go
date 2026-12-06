@@ -43,6 +43,10 @@ const (
 	// maxConnsPerUser bounds simultaneous sockets per account; each holds an
 	// outbox, subscriptions, and two goroutines.
 	maxConnsPerUser = 8
+	// firstBatchDelay holds the first Batch until the Hello and viewport snapshots have
+	// landed: the client's handshake frames arrive together, and other nodes answer within
+	// hub.WhoWindow.
+	firstBatchDelay = hub.WhoWindow + 100*time.Millisecond
 
 	closeSlowConsumer websocket.StatusCode = 4008
 	closeBadFrame     websocket.StatusCode = 4002
@@ -747,11 +751,21 @@ func (c *conn) writer(ctx context.Context, cancel context.CancelFunc) {
 		c.s.m.bytesOut.Add(uint64(len(b)))
 		return true
 	}
-	flush := func() bool {
+	// MAP-5: the client takes the first Batch after (re)connect as the whole map and drops
+	// every marker it omits. So that Batch waits until the subscription snapshots, cross-node
+	// ones included, have landed, and goes out even when nothing is visible.
+	first := time.After(firstBatchDelay)
+	flush := func(force bool) bool {
+		if first != nil && !force {
+			return true
+		}
 		start := time.Now()
 		batch := c.out.take(start, c.s.bench)
 		if batch == nil {
-			return true
+			if !force {
+				return true
+			}
+			batch = &wire.Batch{ServerMs: uint64(start.UnixMilli())}
 		}
 		b, err := proto.Marshal(&wire.ServerFrame{Body: &wire.ServerFrame_Batch{Batch: batch}})
 		if err != nil {
@@ -769,12 +783,17 @@ func (c *conn) writer(ctx context.Context, cancel context.CancelFunc) {
 			if !write(b) {
 				return
 			}
+		case <-first:
+			first = nil
+			if !flush(true) {
+				return
+			}
 		case <-tick:
-			if !flush() {
+			if !flush(false) {
 				return
 			}
 		case <-c.out.signal:
-			if tick == nil && !flush() {
+			if tick == nil && !flush(false) {
 				return
 			}
 		}

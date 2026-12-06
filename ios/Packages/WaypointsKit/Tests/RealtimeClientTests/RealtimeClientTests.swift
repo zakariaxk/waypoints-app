@@ -276,6 +276,15 @@ import WireProtocol
         #expect(gone(v.apply(batch(updates: [5]))).isEmpty)
     }
 
+    /// MAP-5: the gateway sends an empty first Batch when nothing is visible; it clears the map.
+    @Test func emptySnapshotAfterReconnectDropsEverything() {
+        var v = VisibleEntities()
+        _ = v.apply(batch(updates: [1, 2]))
+        v.disconnected()
+        #expect(gone(v.apply(batch())) == [1, 2])
+        #expect(v.visible.isEmpty)
+    }
+
     @Test func staleAccumulatesAcrossFailedReconnects() {
         var v = VisibleEntities()
         _ = v.apply(batch(updates: [1]))
