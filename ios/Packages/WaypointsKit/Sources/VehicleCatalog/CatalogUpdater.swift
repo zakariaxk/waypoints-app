@@ -10,6 +10,7 @@ enum CatalogUpdater {
 
     static let checkedKey = "catalog.checkedAt"
     static let versionKey = "catalog.version"
+    static let pendingVersionKey = "catalog.pendingVersion"
 
     static var support: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -25,7 +26,7 @@ enum CatalogUpdater {
         if !fm.fileExists(atPath: live.path) { try? fm.moveItem(at: pending, to: live) }
         // A failed swap leaves the pending file for the next launch; the version moves only with it.
         guard !fm.fileExists(atPath: pending.path) else { return }
-        if let v = UserDefaults.standard.string(forKey: "catalog.pendingVersion") {
+        if let v = UserDefaults.standard.string(forKey: pendingVersionKey) {
             UserDefaults.standard.set(v, forKey: versionKey)
         }
     }
@@ -53,6 +54,6 @@ enum CatalogUpdater {
         // catalog SQLite cannot open.
         guard let expanded = try? (body as NSData).decompressed(using: .lzfse) as Data else { return }
         try? expanded.write(to: support.appending(path: "catalog.next.sqlite"), options: .atomic)
-        UserDefaults.standard.set(m.version, forKey: "catalog.pendingVersion")
+        UserDefaults.standard.set(m.version, forKey: pendingVersionKey)
     }
 }

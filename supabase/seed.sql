@@ -99,7 +99,7 @@ from (values
   (8,  5,  2003, 'BMW',        'M3',                 'Coupe',         null,         'blue',   '#2A3F6B', 'Laguna Seca Blue',      'stock',   '{}',                          0),
   (9,  5,  1991, 'BMW',        '318is',              'Coupe',         'Project E30','white',  '#ECECE6', 'Alpine White',          'lowered', '{}',                          1),
   (10, 6,  2001, 'Volkswagen', 'Jetta',              'GLS 1.8T',      null,         'black',  '#141414', 'Black Magic Pearl',     'slammed', '{"hp": 210}',                 0),
-  (11, 7,  1989, 'Ford',       'Mustang',            'GT',            'Fox',        'white',  '#F1F1EC', 'Oxford White',          'lowered', '{"hp": 265, "gears": 5}',     0),
+  (11, 7,  1989, 'Ford',       'Mustang',            'GT',            'Fox',        'white',  '#F1F1EC', 'Oxford White',          'lowered', '{"hp": 265}',                 0),
   (12, 7,  2014, 'Ford',       'Focus ST',           'Base',          null,         'orange', '#E36F1E', 'Tangerine Scream',      'stock',   '{}',                          1),
   (13, 8,  2017, 'Toyota',     '86',                 'Base',          null,         'red',    '#9C1C1F', 'Pure Red',              'lowered', '{}',                          0),
   (14, 8,  1986, 'Toyota',     'Corolla',            'GT-S',          'Hachiroku',  'black',  '#1A1A1A', 'Black and Silver',      'lowered', '{}',                          1),

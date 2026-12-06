@@ -1402,6 +1402,10 @@ begin
   perform pg_temp.deny('w11h constraints: oversized JSONB refused', a,
     format($s$update cars set spec_overrides = jsonb_build_object('pad', repeat('x', 5000))
       where id = %L$s$, car_a), '23514');
+  perform pg_temp.deny('cars constraints: spec_overrides.gears must be a ratio list', a,
+    format($s$update cars set spec_overrides = '{"gears": 5}' where id = %L$s$, car_a), '23514');
+  perform pg_temp.allow('cars constraints: spec_overrides.gears ratio list accepted', a,
+    format($s$update cars set spec_overrides = '{"gears": [3.36, 2.07, 1.43, 1.0, 0.84]}' where id = %L$s$, car_a));
   perform pg_temp.deny('w11h constraints: listing price cap', a,
     format($s$update listings set price_cents = 100000001 where id = %L$s$, lst_a), '23514');
   perform pg_temp.deny('w11h constraints: race reaction cap', a,

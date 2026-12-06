@@ -90,24 +90,37 @@ public struct ReportSheet: View {
         sending = true
         error = nil
         Task {
-            do {
-                if !reported {
-                    try await safety.report(target, reason: reason, note: note.isEmpty ? nil : note)
-                    reported = true
-                }
-                if alsoBlock, let blockUser { try await safety.block(blockUser) }
+            let result = await Self.submit(safety, target: target, reason: reason, note: note,
+                                           block: alsoBlock ? blockUser : nil, alreadyReported: reported)
+            reported = result.reported
+            if let message = result.error {
+                error = message
+                failed += 1
+            } else {
                 done = true
-            } catch WaypointsError.rateLimited {
-                self.error = String(localized: "You're doing that a lot. Try again in a few minutes.", bundle: .module)
-                failed += 1
-            } catch WaypointsError.suspended {
-                self.error = String(localized: "This account is suspended. Write to support@waypoints.app.", bundle: .module)
-                failed += 1
-            } catch {
-                self.error = String(localized: "Couldn't send the report. Check your connection and try again.", bundle: .module)
-                failed += 1
             }
             sending = false
+        }
+    }
+
+    /// Files the report unless a previous try already did, then the optional block. Returns
+    /// whether the report is filed and the error to show, if any.
+    static func submit(_ safety: any SafetyService, target: ContentRef, reason: ContentReportReason, note: String,
+                       block: UserID?, alreadyReported: Bool) async -> (reported: Bool, error: String?) {
+        var reported = alreadyReported
+        do {
+            if !reported {
+                try await safety.report(target, reason: reason, note: note.isEmpty ? nil : note)
+                reported = true
+            }
+            if let block { try await safety.block(block) }
+            return (reported, nil)
+        } catch WaypointsError.rateLimited {
+            return (reported, String(localized: "You're doing that a lot. Try again in a few minutes.", bundle: .module))
+        } catch WaypointsError.suspended {
+            return (reported, String(localized: "This account is suspended. Write to support@waypoints.app.", bundle: .module))
+        } catch {
+            return (reported, String(localized: "Couldn't send the report. Check your connection and try again.", bundle: .module))
         }
     }
 }
@@ -148,12 +161,8 @@ public struct TermsGate: View {
                 sending = true
                 error = nil
                 Task {
-                    do {
-                        try await safety.acceptTerms()
-                        onAgree()
-                    } catch {
-                        self.error = String(localized: "Couldn't save. Check your connection and try again.", bundle: .module)
-                    }
+                    error = await Self.agree(safety)
+                    if error == nil { onAgree() }
                     sending = false
                 }
             }
@@ -162,5 +171,15 @@ public struct TermsGate: View {
         .padding(.bottom, Space.s24)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.asphalt.ignoresSafeArea())
+    }
+
+    /// Records the acceptance; the error to show, or nil.
+    static func agree(_ safety: any SafetyService) async -> String? {
+        do {
+            try await safety.acceptTerms()
+            return nil
+        } catch {
+            return String(localized: "Couldn't save. Check your connection and try again.", bundle: .module)
+        }
     }
 }

@@ -210,23 +210,10 @@ struct LiveRoads: RoadRepository {
         }
     }
 
-    private func summary(_ road: UUID) async throws -> RoadRatingSummary {
-        // 10k cap keeps the average honest while bounding a very popular road's read.
-        let ratings: [RoadRatingRow] = try await ctx.table("road_ratings").select("surface, scenery, traffic")
-            .eq("road_id", value: road).limit(10000).execute().value
-        guard !ratings.isEmpty else { return RoadRatingSummary() }
-        let n = Double(ratings.count)
-        func avg(_ k: KeyPath<RoadRatingRow, Int>) -> Double {
-            (Double(ratings.reduce(0) { $0 + $1[keyPath: k] }) / n * 10).rounded() / 10
-        }
-        return RoadRatingSummary(surface: avg(\.surface), scenery: avg(\.scenery), traffic: avg(\.traffic),
-                                 count: ratings.count)
-    }
-
     func road(_ id: RoadID) async throws -> Road {
         try await ctx.run {
             let row: RoadRow = try await ctx.table("roads").select().eq("id", value: id.key).single().execute().value
-            return row.model(ratings: try await summary(row.id))
+            return row.model(ratings: try await summaries([row.id])[row.id] ?? RoadRatingSummary())
         }
     }
 
@@ -239,12 +226,13 @@ struct LiveRoads: RoadRepository {
         }
     }
 
-    /// Ratings for many roads in one query (was one `road_ratings` read per road).
+    /// Ratings for many roads in one query. The 10k cap keeps the averages honest while
+    /// bounding a very popular road's read.
     private func summaries(_ roads: [UUID]) async throws -> [UUID: RoadRatingSummary] {
         guard !roads.isEmpty else { return [:] }
         struct Rated: Decodable { let roadId: UUID; let surface: Int; let scenery: Int; let traffic: Int }
         let rows: [Rated] = try await ctx.table("road_ratings").select("road_id, surface, scenery, traffic")
-            .in("road_id", values: roads.map { $0.uuidString.lowercased() }).limit(5000).execute().value
+            .in("road_id", values: roads.map { $0.uuidString.lowercased() }).limit(10000).execute().value
         var grouped: [UUID: [(Int, Int, Int)]] = [:]
         for r in rows { grouped[r.roadId, default: []].append((r.surface, r.scenery, r.traffic)) }
         var out: [UUID: RoadRatingSummary] = [:]

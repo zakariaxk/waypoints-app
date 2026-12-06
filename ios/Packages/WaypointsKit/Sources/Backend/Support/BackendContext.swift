@@ -8,14 +8,17 @@ final class BackendContext: Sendable {
     let client: SupabaseClient
     let config: AppConfig
 
-    init(config: AppConfig) {
+    /// `authStorage` replaces the keychain session store; tests give each signed-in user
+    /// their own so parallel clients never share a session.
+    init(config: AppConfig, authStorage: (any AuthLocalStorage)? = nil) {
         self.config = config
         client = SupabaseClient(
             supabaseURL: config.supabaseURL,
             supabaseKey: config.supabaseAnonKey,
             options: SupabaseClientOptions(
                 db: .init(encoder: Coders.encoder(), decoder: Coders.decoder()),
-                auth: .init(emitLocalSessionAsInitialSession: true)
+                auth: authStorage.map { .init(storage: $0, emitLocalSessionAsInitialSession: true) }
+                    ?? .init(emitLocalSessionAsInitialSession: true)
             )
         )
     }

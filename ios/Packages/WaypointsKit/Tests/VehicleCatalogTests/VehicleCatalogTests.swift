@@ -6,7 +6,7 @@ import Testing
 @testable import VehicleCatalog
 
 /// A tiny catalog with the schema `tools/catalog/write.go` produces.
-private func fixture() throws -> URL {
+func fixture() throws -> URL {
     let url = FileManager.default.temporaryDirectory.appending(path: "catalog-\(UUID().uuidString).sqlite")
     var db: OpaquePointer?
     guard sqlite3_open(url.path, &db) == SQLITE_OK else { throw CocoaError(.fileWriteUnknown) }

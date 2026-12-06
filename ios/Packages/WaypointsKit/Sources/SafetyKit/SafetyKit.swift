@@ -41,6 +41,11 @@ actor LiveSafetyService: SafetyService {
     private var reported: Set<ContentRef> = []
     private var loaded = false
     private var owner: UserID?
+    /// Whose rows `blocked` and `reported` hold, once loaded.
+    private var loadedFor: UserID?
+    /// Bumped on every account switch; a request that started under an older generation
+    /// returned the previous user's rows and must not land in the new user's state.
+    private var generation = 0
     private var continuations: [UUID: AsyncStream<Set<UserID>>.Continuation] = [:]
 
     init(config: AppConfig, auth: any AuthService, profiles: any ProfileRepository,
@@ -57,16 +62,19 @@ actor LiveSafetyService: SafetyService {
 
     private func reload(for user: UserID?) async {
         guard user != owner else { return }
-        if owner != nil {
-            loaded = false
-            blocked = []
-            reported = []
-        }
         owner = user
+        // A call beat the session stream to loading this user: the state is already theirs.
+        if loaded, user == loadedFor { publish(); return }
+        generation += 1
+        let mine = generation
+        loaded = false
+        loadedFor = nil
+        blocked = []
+        reported = []
         // Publish only real state: a failed load leaves blocked/reported empty, and
         // yielding that would unhide content the user asked not to see.
         let loadedOK = user == nil ? true : (try? await load()) != nil
-        if loadedOK { publish() }
+        if loadedOK, mine == generation { publish() }
     }
 
     private func request(_ method: String, _ path: String, query: [URLQueryItem] = [], body: Data? = nil,
@@ -104,19 +112,24 @@ actor LiveSafetyService: SafetyService {
 
     private func load() async throws {
         guard !loaded else { return }
+        let started = generation
         let me = try await me()
         struct Row: Decodable { let blocked_id: UUID }
         let data = try await request("GET", "blocks", query: [
             .init(name: "select", value: "blocked_id"), .init(name: "blocker_id", value: "eq.\(me)"),
         ])
-        blocked = Set(try JSONDecoder().decode([Row].self, from: data).map { UserID(raw: $0.blocked_id) })
         // SAFE-3: own reports hide their targets for the reporter (`content_reports_read_own` RLS).
         struct Reported: Decodable { let target_kind: String; let target_id: String }
         let rdata = try await request("GET", "content_reports",
                                       query: [.init(name: "select", value: "target_kind,target_id")])
-        reported = Set(try JSONDecoder().decode([Reported].self, from: rdata).compactMap { r in
+        let reportedRows = try JSONDecoder().decode([Reported].self, from: rdata)
+        // The account switched mid-load: these rows are the previous user's. Load again.
+        guard started == generation else { return try await load() }
+        blocked = Set(try JSONDecoder().decode([Row].self, from: data).map { UserID(raw: $0.blocked_id) })
+        reported = Set(reportedRows.compactMap { r in
             ContentKind(rawValue: r.target_kind).map { ContentRef(kind: $0, id: r.target_id) }
         })
+        loadedFor = me
         loaded = true
     }
 
@@ -125,13 +138,15 @@ actor LiveSafetyService: SafetyService {
     }
 
     func report(_ target: ContentRef, reason: ContentReportReason, note: String?) async throws {
+        try await load()
+        let started = generation
         let me = try await me()
         let body: [String: String?] = ["reporter_id": me.description, "target_kind": target.kind.rawValue,
                                        "target_id": target.id, "reason": reason.rawValue, "note": note]
         // content_reports grants the reporter SELECT of own rows only (L53), so ON CONFLICT
         // (ignore-duplicates) is still denied; a report is a new row every time.
         _ = try await request("POST", "content_reports", body: try JSONEncoder().encode(body), prefer: "return=minimal")
-        reported.insert(target)
+        if started == generation { reported.insert(target) }
     }
 
     func reportedTargets() async throws -> Set<ContentRef> {
@@ -140,21 +155,25 @@ actor LiveSafetyService: SafetyService {
     }
 
     func block(_ user: UserID) async throws {
-        let me = try await me()
         try await load()
+        let started = generation
+        let me = try await me()
         let body = ["blocker_id": me.description, "blocked_id": user.description]
         // The `blocks_cleanup` trigger ends the friendship and follows both ways.
         _ = try await request("POST", "blocks", body: try JSONEncoder().encode(body))
+        guard started == generation else { return }
         blocked.insert(user)
         publish()
     }
 
     func unblock(_ user: UserID) async throws {
-        let me = try await me()
         try await load()
+        let started = generation
+        let me = try await me()
         _ = try await request("DELETE", "blocks", query: [
             .init(name: "blocker_id", value: "eq.\(me)"), .init(name: "blocked_id", value: "eq.\(user)"),
         ])
+        guard started == generation else { return }
         blocked.remove(user)
         publish()
     }
