@@ -39,6 +39,9 @@ if els:
         if not (e["label"].strip() or e["id"].strip()):
             problems.append(f"unlabelled button at {e['frame']}")
     for e in els:
+        # MapKit's points of interest carry real place names ("Going, Going, Gone!"), not our copy.
+        if e["id"] == "VKPointFeature":
+            continue
         t = e["label"] + " " + e["value"]
         for b in BANNED:
             if re.search(r"\b" + re.escape(b) + r"\b", t, re.I):

@@ -255,6 +255,14 @@ private func context(_ env: AppEnvironment = PreviewEnvironment.make()) -> Garag
     @Test func screenRendersSearching() async {
         await render(FriendsScreen(ctx: context()), for: 0.3)
     }
+
+    @Test func editProfileSavesAChange() async {
+        var saved = false
+        let w = await render(EditProfile(ctx: context()) { saved = true }, for: 0.4)
+        #expect(await type(" Jr", into: "Name", in: w))
+        #expect(await tap("Save", in: w, settle: 0.6))
+        #expect(saved)
+    }
 }
 
 @Suite struct ServiceReminderTests {
