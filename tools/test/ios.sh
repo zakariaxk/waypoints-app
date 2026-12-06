@@ -33,7 +33,15 @@ for bundle in "$PRODUCTS"/*Tests.xctest; do
   [ -d "ios/Packages/WaypointsKit/Tests/$name" ] || continue
   log=".build/results/$name.log"
   status=0
-  xcrun simctl spawn "$SIMULATOR" "$PLATFORM/Library/Xcode/Agents/xctest" "$bundle" >"$log" 2>&1 || status=$?
+  # A bundle that runs past BUNDLE_TIMEOUT seconds (default 600) is killed and fails: a wedged
+  # test must not hold the machine-wide lock.
+  xcrun simctl spawn "$SIMULATOR" "$PLATFORM/Library/Xcode/Agents/xctest" "$bundle" >"$log" 2>&1 &
+  pid=$!
+  ( sleep "${BUNDLE_TIMEOUT:-600}"; pkill -f "Agents/xctest $bundle" 2>/dev/null; kill "$pid" 2>/dev/null
+    echo "Fatal error: bundle timed out after ${BUNDLE_TIMEOUT:-600} s" >>"$log" ) &
+  watchdog=$!
+  wait "$pid" || status=$?
+  kill "$watchdog" 2>/dev/null || true; wait "$watchdog" 2>/dev/null || true
   # Swift Testing marks a skipped test (a live suite without the stack) with ✘ too.
   if [ "$status" -ne 0 ] || grep -vE ' skipped(\.|:.*)$' "$log" | grep -qE '✘|error:|Fatal error'; then
     failed+=("$name"); echo "FAIL $name"; grep -vE ' skipped(\.|:.*)$' "$log" | grep -E '✘|error:|Fatal error|Expectation failed' | head -40

@@ -38,6 +38,56 @@ private enum LiveStack {
         return (rows?.first?["id"] as? String).flatMap(ChannelID.init(string:))
     }
 
+    /// A new account (local auth confirms instantly), for tests that hit per-user daily limits
+    /// and so cannot reuse a seed user run after run. `deleteAccount` removes it again.
+    static func freshService() async throws -> (service: any GatewayService, token: String, user: UserID) {
+        var request = URLRequest(url: supabaseURL!.appending(path: "auth/v1/signup"))
+        request.httpMethod = "POST"
+        request.setValue(anonKey, forHTTPHeaderField: "apikey")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let email = "gw-\(UUID().uuidString.prefix(8).lowercased())@waypoints.test"
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["email": email, "password": "waypoints-dev"])
+        let (data, _) = try await URLSession.shared.data(for: request)
+        let json = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let token = try #require(json["access_token"] as? String)
+        let id = try #require((json["user"] as? [String: Any])?["id"] as? String)
+        let user = try #require(UserID(string: id))
+        let config = AppConfig(supabaseURL: supabaseURL!, supabaseAnonKey: anonKey, gatewayURL: gatewayURL!, appVersion: "test")
+        return (GatewayAPI.makeLive(config: config, auth: TokenAuth(token: token)), token, user)
+    }
+
+    /// PostgREST as `token`: the friend request and acceptance the app sends (LivePeople).
+    static func rest(_ method: String, _ path: String, query: [URLQueryItem] = [], token: String, body: [String: Any]) async throws {
+        var request = URLRequest(url: supabaseURL!.appending(path: "rest/v1/\(path)").appending(queryItems: query))
+        request.httpMethod = method
+        request.setValue(anonKey, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (_, response) = try await URLSession.shared.data(for: request)
+        #expect((response as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } == true, "\(method) \(path)")
+    }
+
+    static func befriend(_ fresh: (token: String, user: UserID), _ email: String) async throws {
+        let (other, otherID) = try await signIn(email)
+        try await rest("POST", "friendships", token: fresh.token,
+                       body: ["requester_id": fresh.user.description, "addressee_id": otherID.description])
+        try await rest("PATCH", "friendships", query: [.init(name: "requester_id", value: "eq.\(fresh.user)"),
+                                                       .init(name: "addressee_id", value: "eq.\(otherID)")],
+                       token: other, body: ["status": "accepted"])
+    }
+
+    static func deleteAccount(token: String) async throws {
+        var request = URLRequest(url: supabaseURL!.appending(path: "rest/v1/rpc/delete_account"))
+        request.httpMethod = "POST"
+        request.setValue(anonKey, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = Data("{}".utf8)
+        let (_, response) = try await URLSession.shared.data(for: request)
+        #expect((response as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } == true)
+    }
+
     static func service(_ email: String) async throws -> (any GatewayService, UserID) {
         let (token, user) = try await signIn(email)
         let config = AppConfig(supabaseURL: supabaseURL!, supabaseAnonKey: anonKey, gatewayURL: gatewayURL!, appVersion: "test")
@@ -71,8 +121,10 @@ private enum LiveStack {
         await #expect(throws: WaypointsError.self) { try await kenji.undoReport(report.id) }
     }
 
+    /// A fresh requester each run (3 help requests a day), befriended with Nick so he sees it.
     @Test func helpRequestLifecycle() async throws {
-        let (kenji, _) = try await LiveStack.service(Self.kenji)
+        let (kenji, token, user) = try await LiveStack.freshService()
+        try await LiveStack.befriend((token, user), Self.nick)
         let (nick, _) = try await LiveStack.service(Self.nick)
         let help = try await kenji.postHelp(HelpDraft(kind: .jumpStart, coordinate: here, note: "test"))
         defer { Task { try? await kenji.endHelp(help.id) } }
@@ -86,10 +138,12 @@ private enum LiveStack {
         let extended = try await kenji.extendHelp(help.id)
         #expect(extended.expiresAt >= help.expiresAt)
         try await kenji.endHelp(help.id)
+        try await LiveStack.deleteAccount(token: token)
     }
 
+    /// A fresh host each run: meets count against a 3-per-day limit, cancelled or not.
     @Test func meetCreateUpdateCancel() async throws {
-        let (kenji, _) = try await LiveStack.service(Self.kenji)
+        let (kenji, token, _) = try await LiveStack.freshService()
         let start = Date.now.addingTimeInterval(86_400 * 3)
         var draft = MeetDraft(title: "Test meet \(UUID().uuidString.prefix(6))", kind: .meet, coordinate: here,
                               placeName: "Test lot", startsAt: start, endsAt: start.addingTimeInterval(7200))
@@ -102,6 +156,7 @@ private enum LiveStack {
         draft.recurrence = .weekly
         let series = try await kenji.createMeet(draft)
         try await kenji.cancelMeetAndFollowing(series.id)
+        try await LiveStack.deleteAccount(token: token)
     }
 
     @Test func convoyLifecycle() async throws {
