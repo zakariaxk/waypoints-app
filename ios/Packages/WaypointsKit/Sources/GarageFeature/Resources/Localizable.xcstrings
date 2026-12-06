@@ -441,6 +441,17 @@
         }
       }
     },
+    "Built": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparado"
+          }
+        }
+      }
+    },
     "CARS": {
       "extractionState": "manual",
       "localizations": {
@@ -481,6 +492,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cambiar altura libre"
+          }
+        }
+      }
+    },
+    "Classic": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clásico"
           }
         }
       }
@@ -1141,6 +1163,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Anunciado por"
+          }
+        }
+      }
+    },
+    "Lowered": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rebajado"
           }
         }
       }
@@ -1893,6 +1926,28 @@
         }
       }
     },
+    "Show": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exhibición"
+          }
+        }
+      }
+    },
+    "Slammed": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pegado al piso"
+          }
+        }
+      }
+    },
     "Speedometer error": {
       "extractionState": "manual",
       "localizations": {
@@ -1911,6 +1966,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Avistado"
+          }
+        }
+      }
+    },
+    "Stock": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De serie"
+          }
+        }
+      }
+    },
+    "Street": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calle"
           }
         }
       }
